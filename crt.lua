@@ -1,0 +1,114 @@
+crt = {}
+crt.enabled = true
+crt.pixelSize = 3
+crt.canvas = nil
+crt.cw = 0
+crt.ch = 0
+crt.text = nil
+crt.tw = 0
+crt.th = 0
+crt.time = 0
+crt.shader = nil
+
+local crt_source = [[
+extern number scanline;
+extern number vignette;
+extern number distortion;
+extern number time;
+extern Image text_tex;
+
+vec2 curve(vec2 uv) {
+  uv = (uv - 0.5) * 2.0;
+  uv *= 1.04;
+  float x = abs(uv.x);
+  float y = abs(uv.y);
+  uv.x += uv.x * y * y * distortion;
+  uv.y += uv.y * x * x * distortion;
+  return uv * 0.5 + 0.5;
+}
+
+vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
+  vec2 res = love_ScreenSize.xy;
+  vec2 uv = screen_coords/res;
+  vec2 cu = curve(uv);
+  if (cu.x < 0.0 || cu.x > 1.0 || cu.y < 0.0 || cu.y > 1.0) {
+    return vec4(0.0, 0.0, 0.0, 1.0);
+  }
+  vec4 w = Texel(tex, cu);
+  vec4 t = Texel(text_tex, cu);
+  vec4 c = vec4(t.rgb + w.rgb*(1.0 - t.a), 1.0);
+  float band = mod(screen_coords.y, 3.0);
+  c.rgb *= (band < 1.0) ? (1.0 - scanline) : 1.0;
+  c.rgb *= 1.0 + 0.02*sin(time*43.0) + 0.01*sin(time*7.1);
+  vec2 vc = uv - 0.5;
+  c.rgb *= 1.0 - vignette*dot(vc,vc)*1.5;
+  c.rgb = floor(c.rgb*28.0 + 0.5)/28.0;
+  return c*color;
+}
+]]
+
+function crt.init()
+  crt.shader = love.graphics.newShader(crt_source)
+  crt.shader:send("scanline", 0.3)
+  crt.shader:send("vignette", 0.8)
+  crt.shader:send("distortion", 0.07)
+  crt.shader:send("time", 0)
+end
+
+function crt.update(dt)
+  crt.time = crt.time + dt
+end
+
+function crt.toggle()
+  crt.enabled = not crt.enabled
+end
+
+function crt.begin()
+  if not crt.enabled then
+    return
+  end
+  local w = math.ceil(love.graphics.getWidth()/crt.pixelSize)
+  local h = math.ceil(love.graphics.getHeight()/crt.pixelSize)
+  if crt.canvas == nil or crt.cw ~= w or crt.ch ~= h then
+    crt.canvas = love.graphics.newCanvas(w,h)
+    crt.canvas:setFilter("nearest","nearest")
+    crt.cw = w
+    crt.ch = h
+  end
+  love.graphics.setCanvas(crt.canvas)
+  love.graphics.clear(0,0,0,1)
+  love.graphics.scale(1/crt.pixelSize, 1/crt.pixelSize)
+end
+
+function crt.begin_text()
+  if not crt.enabled then
+    return
+  end
+  local w = love.graphics.getWidth()
+  local h = love.graphics.getHeight()
+  if crt.text == nil or crt.tw ~= w or crt.th ~= h then
+    crt.text = love.graphics.newCanvas(w, h)
+    crt.tw = w
+    crt.th = h
+  end
+  love.graphics.origin()
+  love.graphics.setCanvas(crt.text)
+  love.graphics.clear(0, 0, 0, 0)
+end
+
+function crt.finish()
+  if not crt.enabled then
+    return
+  end
+  love.graphics.setCanvas()
+  love.graphics.origin()
+  love.graphics.setColor(1,1,1,1)
+  if crt.shader == nil then
+    crt.init()
+  end
+  crt.shader:send("time", crt.time)
+  crt.shader:send("text_tex", crt.text)
+  love.graphics.setShader(crt.shader)
+  love.graphics.draw(crt.canvas, 0, 0, 0, crt.pixelSize, crt.pixelSize)
+  love.graphics.setShader()
+end

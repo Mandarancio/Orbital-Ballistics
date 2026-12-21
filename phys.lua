@@ -20,8 +20,8 @@ function Phys.n(G)
 end
 
 function Phys:gforce(a,b)
-  r = (a.position-b.position):mod2()
-  m = a.mass*b.mass
+  local r = (a.position-b.position):mod2()
+  local m = a.mass*b.mass
   return self.G*m/r
 end
 
@@ -42,7 +42,6 @@ function Phys:update(dt)
     local accelleration = Vec2D.null()
     if b1.to_remove then
       to_remove[#to_remove+1] = b1
-      ::continue::
     end
     for j = 1,#self.bodies do
       if i~=j then
@@ -52,7 +51,7 @@ function Phys:update(dt)
         local v = b1.position-b2.position
         local d = v:mod()
         self:collision_manager(b1,b2,d,to_remove,to_add)
-        if b2.mass > 1 then
+        if b2.mass > 1 and not b2.to_remove then
           local f = self:gforce(b1,b2)
           -- udpate speed
           -- a = f/m
@@ -155,21 +154,23 @@ end
 function Phys:collision_manager(a,b,d, to_remove, to_add)
   local atype = getmetatable(a)
   local btype = getmetatable(b)
+  if a.to_remove or b.to_remove then
+    return
+  end
   if atype==btype and atype== Rocket then
     if (a.position-b.position):mod2()<25 then
+      a.to_remove = true
+      b.to_remove = true
       to_remove[#to_remove+1] = a
       to_remove[#to_remove+1] = b
     end
     return
   end
-  if(atype == Body or atype== DeadPlanet) and (btype == Body or btype== DeadPlanet) and  d<a.radius+b.radius then
-    to_remove[#to_remove+1] = a
-    to_remove[#to_remove+1] = b
-  end
-  if (d<a.radius+b.radius) then -- (a:contains(b.position) or b:contains(a.position)) then
+  if (d<a.radius+b.radius) then
     if btype == Rocket  and atype == Body then
       local l_to_add = a:impact(b)
       b:target(a)
+      b.to_remove = true
       to_remove[#to_remove+1] = b
       if a.points <=0 then
         to_remove[#to_remove+1] = a
@@ -180,6 +181,7 @@ function Phys:collision_manager(a,b,d, to_remove, to_add)
     elseif atype== Rocket and btype == Body then
       local l_to_add = b:impact(a)
       a:target(b)
+      a.to_remove = true
       to_remove[#to_remove+1] = a
       if b.points <=0 then
         to_remove[#to_remove+1] = b
@@ -188,25 +190,46 @@ function Phys:collision_manager(a,b,d, to_remove, to_add)
         to_add[#to_add+1] = o
       end
     elseif (atype== Debris) then
+      a.to_remove = true
       to_remove[#to_remove+1]=a
       b:impact(a)
     elseif (btype== Debris) then
+      b.to_remove = true
       to_remove[#to_remove+1]=b
       a:impact(b)
-    else
-      if (atype==btype and atype==DeadPlanet) then
-        a:impact(b)
-        b:impact(a)
-        local momentum = ( a.speed * a.mass +  b.speed*b.mass)
-        
-        a.speed = -1*(momentum*(a.mass/(a.mass+b.mass)))/a.mass
-        b.speed = 1*(momentum*(b.mass/(a.mass+b.mass)))/b.mass
-        a.position = a.position+a.speed*0.5
-        b.position = b.position+b.speed*0.5
-      else
-        to_remove[#to_remove+1] = a
-        to_remove[#to_remove+1] = b
+    elseif atype==DeadPlanet and btype==DeadPlanet then
+      local keep = (a.mass >= b.mass) and a or b
+      local gone = (keep==a) and b or a
+      local total = keep.mass + gone.mass
+      keep.speed = (a.speed*a.mass + b.speed*b.mass)/total
+      keep.mass = total
+      local new_radius = math.sqrt(keep.radius^2 + gone.radius^2)
+      local scale = new_radius/keep.radius
+      for k=1,#keep.poly do
+        keep.poly[k] = keep.poly[k]*scale
       end
+      keep.radius = new_radius
+      keep.s_radius = new_radius^2
+      gone.to_remove = true
+      to_remove[#to_remove+1] = gone
+      local mid = (a.position+b.position)*0.5
+      for i=1,math.random(4,8) do
+        to_add[#to_add+1] = Debris.n(mid+Vec2D.rand(6), (a.speed+b.speed)*0.5+Vec2D.rand(20), keep.color, 1)
+      end
+    elseif atype==Body and btype==Body then
+      a.to_remove = true
+      b.to_remove = true
+      to_remove[#to_remove+1] = a
+      to_remove[#to_remove+1] = b
+    elseif (atype==Body and btype==DeadPlanet) or (atype==DeadPlanet and btype==Body) then
+      local alive = (atype==Body) and a or b
+      alive.to_remove = true
+      to_remove[#to_remove+1] = alive
+    else
+      a.to_remove = true
+      b.to_remove = true
+      to_remove[#to_remove+1] = a
+      to_remove[#to_remove+1] = b
     end
   end
 end

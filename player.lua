@@ -33,9 +33,9 @@ end
 
 function Player:selectNext()
   local sel = self.selected
-  id_i = sel.id - 1 
-  N = table.getn(self.bodies)
-  id_n = (id_i + 1)% N
+  local id_i = sel.id - 1
+  local N = #self.bodies
+  local id_n = (id_i + 1)% N
   while self.bodies[id_n+1].points <= 0 and id_i ~= id_n do
     id_n = (id_n + 1) % N
   end
@@ -97,7 +97,7 @@ function PlayerAI:update(dt)
         self.launching.t = self.t
         self.selected.selected = true
         local v = (target.position-self.selected.position)+(target.speed-self.selected.speed) + Vec2D.rand(10)
-        v = (0.3+math.random()*0.7)*max_rocekt_speed*v/v:mod()
+        v = (0.3+math.random()*0.7)*max_rocket_speed*v/v:mod()
         return self.selected:launch(v.x,v.y)
       end
     end

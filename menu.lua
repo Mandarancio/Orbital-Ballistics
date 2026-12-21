@@ -6,7 +6,7 @@ Menu = {}
 Menu.__index = Menu
 
 function Menu.new()
-  N = 100
+  local N = 100
   local m = {}
   setmetatable(m,Menu)
   m.logo = love.graphics.newImage("logo_nobg.png")
@@ -16,7 +16,7 @@ function Menu.new()
   m.G = 1e-11
   m.r = Vec2D.null()
   for i=1, N do
-    p = Vec2D.rand(200)
+    local p = Vec2D.rand(200)
     m.bodies[i] = {p, -0.1*math.random()*p/p:mod(), math.random()*1e9}
     m.r = m.r + p
   end
@@ -64,9 +64,10 @@ function Menu:draw()
   love.graphics.setColor(0.5, 1, 0.5, 1)
 
   love.graphics.draw(self.bg,self.quad,-screen.w*8,-screen.h*8)
+  stars.draw()
 
-  cx = screen.w / 2 - self.r.x
-  cy = screen.h / 2 + 50 - self.r.y
+  local cx = screen.w / 2 - self.r.x
+  local cy = screen.h / 2 + 50 - self.r.y
   love.graphics.push()
   love.graphics.translate(cx, cy)
   love.graphics.setColor(1,1,1,0.9)
@@ -76,6 +77,9 @@ function Menu:draw()
   love.graphics.pop()
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(self.logo,0,0)
+end
+
+function Menu:draw_text()
   love.graphics.setColor(0, 1, 0, 1)
   love.graphics.setFont(bigFont)
   local fh = bigFont:getHeight()
@@ -133,7 +137,7 @@ function Menu:mousepressed(x,y, button)
 end
 
 function Menu:keypressed(key)
-  local N = table.getn(self.items)
+  local N = #self.items
   if key == 'down' then
     self.selected = (self.selected % N)+ 1
   elseif key == 'up' then

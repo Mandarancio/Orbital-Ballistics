@@ -25,6 +25,10 @@ function Help:draw()
   love.graphics.rectangle('fill', 0, 0,screen.w, screen.h)
   love.graphics.setColor(0.5, 1, 0.5, 1)
   love.graphics.draw(self.bg,self.quad,-screen.w*8,-screen.h*8)
+  stars.draw()
+end
+
+function Help:draw_text()
   love.graphics.setFont(bigFont)
   love.graphics.setColor(0, 1, 0, 1)
   local fh = bigFont:getHeight()

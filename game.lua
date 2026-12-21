@@ -27,7 +27,7 @@ function Game:generate_system(N,M, sun)
   local si = 1
   if sun then
     central_body_mass = math.random(100000,400000)
-    max_rocekt_speed = 300
+    max_rocket_speed = 300
     system.bodies[1] = Star.n(Vec2D.null(),central_body_mass,math.random(1.2*(max_radius-min_radius), 1.2*max_radius))
     system.central = system.bodies[1]
   else
@@ -37,7 +37,7 @@ function Game:generate_system(N,M, sun)
     system.player[1] = Body.create("P1N1",Vec2D.null(), Vec2D.null(), math.random(max_radius/2, max_radius), player_color, central_body_mass, 1)
     system.bodies[1] = system.player[1]
     system.central = system.bodies[1]
-    max_rocekt_speed = 150
+    max_rocket_speed = 150
     min_dist = 120
     max_dist = 700
     min_mass = 100
@@ -80,7 +80,7 @@ function Game.new(player_name,N_player, N_ai, Player_center, sun)
   g.n_ai = N_ai
   g.player_center = Player_center
   g.in_pause = false
-  g.gameove = false
+  g.gameover = false
   g.player = nil
   g.ai = nil
   g.scale = 0.5
@@ -102,7 +102,7 @@ function Game:draw_rocket(x, y, w, h)
 end
 
 function Game:draw_rockets(num, x, y, w, h)
-  ts= 4
+  local ts = 4
   for i=1,num do
     self:draw_rocket(x,y,w,h)
     x = x+w+ts
@@ -146,8 +146,23 @@ function Game:draw()
   else
     love.graphics.draw(self.bg,self.quad,-screen.w*8,-screen.h*8)
   end
+  stars.draw()
+  love.graphics.push()
+  love.graphics.translate(screen.cx, screen.cy)
+  love.graphics.scale(self.scale, self.scale)
+  if self.player.selected~=nil then
+    love.graphics.translate(-self.player.selected.position.x, - self.player.selected.position.y)
+  end
+  for _,body in pairs(universe.bodies) do
+    body:draw(self.scale)
+  end
+  love.graphics.pop()
+end
+
+function Game:draw_text()
   local bfh = bigFont:getHeight()
   local sfh = smallFont:getHeight()
+  love.graphics.setColor(0.5, 1, 0.5, 1)
   love.graphics.setFont(bigFont)
   love.graphics.print(self.player.name..' : '..string.format("%.2f",self.player:points())..'%',2,bfh)
   local string = 'Planet : '
@@ -162,16 +177,6 @@ function Game:draw()
   if self.player.selected~=nil then
     self:draw_rockets(self.player.selected.rockets, smallFont:getWidth(string)+10,bfh+2+2*sfh,4,sfh)
   end
-  love.graphics.push()
-  love.graphics.translate(screen.cx, screen.cy)
-  love.graphics.scale(self.scale, self.scale)
-  if self.player.selected~=nil then
-    love.graphics.translate(-self.player.selected.position.x, - self.player.selected.position.y)
-  end
-  for _,body in pairs(universe.bodies) do
-    body:draw(self.scale)
-  end
-  love.graphics.pop()
   if self.gameover then
     love.graphics.setColor(0,0,0, 0.6)
     love.graphics.rectangle('fill', 0, 0, screen.w, screen.h)

@@ -4,6 +4,8 @@ require("game")
 require("menu")
 require("enum")
 require("help")
+require("crt")
+require("stars")
 
 screen ={
   w=0,
@@ -44,13 +46,14 @@ function love.load()
   screen.cx = screen.w/2
   screen.cy = screen.h/2
   menu = Menu.new()
-  help = Help.new({{"ESC", "Pause game"}, {"TAB","Change planet"}, {"I", "Zoom In"}, {"O", "Zoom Out"}})
+  help = Help.new({{"ESC", "Pause game"}, {"TAB","Change planet"}, {"I", "Zoom In"}, {"O", "Zoom Out"}, {"R", "Toggle retro shader"}})
 --  game = Game.new("Player",2,3,true)
 end
 
 
 
 function love.draw()
+  crt.begin()
   if in_game == status.game then
     game:draw()
   elseif in_game == status.menu then
@@ -58,9 +61,19 @@ function love.draw()
   elseif in_game == status.help then
     help:draw()
   end
+  crt.begin_text()
+  if in_game == status.game then
+    game:draw_text()
+  elseif in_game == status.menu then
+    menu:draw_text()
+  elseif in_game == status.help then
+    help:draw_text()
+  end
+  crt.finish()
 end
 
 function love.update(dt)
+  crt.update(dt)
   if in_game == status.game then
     game:update(dt)
   elseif in_game == status.menu then
@@ -91,6 +104,10 @@ function love.mousereleased(x, y, button, isTouch)
 end
 
 function love.keypressed(key, scancode, isrepeat)
+  if key == 'r' then
+    crt.toggle()
+    return
+  end
   if in_game == status.game then
     game:keypressed(key)
   elseif in_game == status.menu then

@@ -10,4 +10,6 @@ download the repo zip it and rename it in ```FILE_NAME.love``` finally run it wi
 
 ## Controls
 
-Use the mouse for select and lunch rockets (right click to abort lunch) and the key ```p``` to zoom in and ```m``` to   zoom out.
+Use the mouse for select and lunch rockets (right click to abort lunch) and the key ```i``` to zoom in and ```o``` to   zoom out. Press ```r``` to toggle the retro CRT shader (pixelation, scanlines, vignette).
+
+When two dead planets touch they merge into a single bigger one, conserving mass and momentum.

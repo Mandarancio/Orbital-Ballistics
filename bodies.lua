@@ -1,6 +1,6 @@
 require("geotest")
 
-max_rocekt_speed = 300
+max_rocket_speed = 300
 
 Body = {}
 Body.__index = Body
@@ -39,7 +39,7 @@ end
 
 function Body:draw_launch(x,y, scale)
 
-  d = x*x+y*y
+  local d = x*x+y*y
   if d > self.s_radius then
     love.graphics.push()
     love.graphics.scale(1/scale, 1/scale)
@@ -47,9 +47,9 @@ function Body:draw_launch(x,y, scale)
     local x0 = (self.radius+5)*math.cos(a)*scale
     local y0 = (self.radius+5)*math.sin(a)*scale
 
-    if d>max_rocekt_speed^2 then
-      local x1 = max_rocekt_speed * math.cos(a)
-      local y1 = max_rocekt_speed * math.sin(a)
+    if d>max_rocket_speed^2 then
+      local x1 = max_rocket_speed * math.cos(a)
+      local y1 = max_rocket_speed * math.sin(a)
 
       love.graphics.setColor(1, 1, 1, 0.2)
       love.graphics.rectangle('line', x-5, y-5, 10,10)
@@ -71,8 +71,8 @@ function Body:draw_launch(x,y, scale)
     love.graphics.pop()
     local s = Vec2D.n(x/scale,y/scale)
     local m = s:mod()
-    if m>max_rocekt_speed then
-      s = s*max_rocekt_speed*1.5/m
+    if m>max_rocket_speed then
+      s = s*max_rocket_speed*1.5/m
     end
     local it = universe:preview({position=Vec2D.n(x0/scale,y0/scale)+self.position,mass=1,speed=s+self.speed},self)
     for i=1,#it,4 do
@@ -92,8 +92,8 @@ function Body:launch(x,y)
     local y0 = (self.radius+5)*math.sin(a)
     local s = Vec2D.n(x,y)
     local m = s:mod()
-    if m>max_rocekt_speed then
-      s = s*max_rocekt_speed*1.5/m
+    if m>max_rocket_speed then
+      s = s*max_rocket_speed*1.5/m
     end
     return Rocket.n(Vec2D.n(x0,y0)+self.position, s+self.speed, self, self.color)
   end
@@ -244,6 +244,10 @@ function Rocket:draw()
   love.graphics.rotate(math.atan2(self.speed.y-self.origin.speed.y, self.speed.x-self.origin.speed.x))
   love.graphics.setColor(self.color.red,self.color.green,self.color.blue)
   love.graphics.polygon('line',self.poly)
+  local flick = 3 + math.random()*5
+  love.graphics.setColor(1, 0.55+math.random()*0.3, 0.15, 0.9)
+  love.graphics.line(-4, -1.5, -4-flick, 0)
+  love.graphics.line(-4, 1.5, -4-flick, 0)
   love.graphics.pop()
   local alpha = (self.max_histo-#self.__itinerary)*(100/self.max_histo)
   for i=1,#self.__itinerary do
@@ -315,6 +319,7 @@ function DeadPlanet.n(position, speed, mass, radius , poly)
 
   r.to_remove = false
 
+  r.color = {red=0.5,green=0.5,blue=0.5,alpha=1}
   r.radius = radius
   r.s_radius = r.radius^2
   r.poly = poly
@@ -338,9 +343,7 @@ function DeadPlanet:target(b)
 end
 
 function DeadPlanet:remove()
-  -- print('destroy DeadPlanet ? Why?')
-  self.position = self.position + Vec2D.rand(2)
-  return {self}
+  return {}
 end
 
 function DeadPlanet:contains(pos)
@@ -471,8 +474,10 @@ end
 function Star:draw()
   love.graphics.push()
   love.graphics.translate(self.position.x, self.position.y)
+  local t = os.clock()
+  local pulse = 1.0 + 0.04*math.sin(t*1.7) + 0.02*math.sin(t*4.3)
   love.graphics.setColor(self.color.red, self.color.green, self.color.blue, 0.5)
-  love.graphics.circle('fill', 0, 0, self.radius, self.radius*2)
+  love.graphics.circle('fill', 0, 0, self.radius*pulse, self.radius*2)
   love.graphics.setColor(self.color.red, self.color.green, self.color.blue, 1)
   love.graphics.circle('line', 0, 0, self.radius, self.radius*2)
 
@@ -483,7 +488,7 @@ function Star:target(b)
 end
 
 function Star:remove()
-  --- print('destroy debris')
+  self.to_remove = false
   return {self}
 end
 

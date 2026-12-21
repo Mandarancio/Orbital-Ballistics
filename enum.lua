@@ -1,5 +1,5 @@
 function enum(names)
-  offset = 1
+  local offset = 1
 	local objects = {}
 	local size=0
 	for idr,name in pairs(names) do
@@ -19,7 +19,7 @@ function enum(names)
 	objects.all = function()
 		local list = {}
 		for _,name in pairs(names) do
-			add(list,objects[name])
+			list[#list+1] = objects[name]
 		end
 		local i=0
 		return function() i=i+1 if i<=#list then return list[i] end end
