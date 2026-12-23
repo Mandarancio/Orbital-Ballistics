@@ -198,8 +198,10 @@ function Body:draw_preview(s, pos, scale)
   if weapon.turn or weapon.split then
     time = 1.2
   end
-  local v = s*weapon.speed+self.speed
-  local it, hit, hx, hy = universe:trace(universe:forecast(time, 0.05), pos.x, pos.y, v.x, v.y, weapon.gravity or 1)
+  local v = self:muzzle_speed(s, weapon)+self.speed
+  -- with delayed signals only radar knows where the enemy is right now
+  local blind = signal.speed and not radar and self.player or nil
+  local it, hit, hx, hy = universe:trace(universe:forecast(time, 0.05), pos.x, pos.y, v.x, v.y, weapon.gravity or 1, blind)
   local px, py = self.position.x, self.position.y
   local head = (crt.time*60)%(#it+30)
   for i=1,#it,4 do
@@ -216,6 +218,16 @@ function Body:draw_preview(s, pos, scale)
     love.graphics.setColor(1, 1, 0.5, 0.35)
     love.graphics.circle('line', hx-px, hy-py, hit.radius, 20)
   end
+end
+
+-- nothing outruns its own light
+function Body:muzzle_speed(s, weapon)
+  s = s*weapon.speed
+  local m = s:mod()
+  if signal.speed and m > signal.speed*0.85 then
+    s = s*(signal.speed*0.85/m)
+  end
+  return s
 end
 
 function Body:can_launch(weapon)
@@ -245,7 +257,7 @@ function Body:launch(x,y,weapon)
     local pos = Vec2D.n(x0,y0)+self.position
     fx.launch_flash(pos, self.speed, a, self.color)
     audio.play_at(weapon.size > 1.5 and "launch_heavy" or weapon.shape == "slug" and "slug" or "launch", pos)
-    return Rocket.n(pos, s*weapon.speed+self.speed, self, self.color, weapon)
+    return Rocket.n(pos, self:muzzle_speed(s, weapon)+self.speed, self, self.color, weapon)
   end
   return nil
 end
@@ -260,7 +272,7 @@ function Body:draw(scale)
   end
   draw_globe(self, scale, self.selected and 0.3 or 0.08, alpha, math.floor((100-self.points)/20), true)
 
-  if self.hit_time and fx.time-self.hit_time < 0.18 then
+  if self.hit_time and fx.time >= self.hit_time and fx.time-self.hit_time < 0.18 then
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.polygon('line', self.poly)
   end
@@ -404,7 +416,7 @@ function Body:remove()
   self.points = 0
 
   fx.shatter(self)
-  fx.quake()
+  fx.quake(self.position)
   audio.play_at("explode", self.position)
   if self.swarm then
     self.swarm:destroy()
@@ -440,6 +452,7 @@ function Rocket.n(position, speed, origin, color, weapon, shot)
   r.owner = origin.player
   r.origin = origin
   r.__itinerary={position}
+  r.marks = 1
   r.to_remove = false
   r.poly = {-4,2, 2,2,4,0,2,-2,-4,-2}
   r.gravity = r.weapon.gravity
@@ -462,10 +475,11 @@ end
 function Rocket:draw(scale)
   local c = self.color
   local it = self.__itinerary
-  local n = #it
+  -- trail: number of points already seen, when drawn with a delay
+  local n = math.min(#it, self.trail or #it)
   fx.pen(scale)
   for i=1,n do
-    local to = it[i+1] or self.position
+    local to = i < n and it[i+1] or self.position
     love.graphics.setColor(c.red, c.green, c.blue, 0.8*(i/n)^1.5)
     love.graphics.line(it[i].x, it[i].y, to.x, to.y)
   end
@@ -582,11 +596,18 @@ function Rocket:itinerary(old, dt)
       table.remove(self.__itinerary,1)
     end
     self.__itinerary[#self.__itinerary+1] = old
+    self.marks = self.marks+1
   end
 end
 
 function Rocket:score_hit(points)
-  self.owner.score = self.owner.score+points
+  local owner = self.owner
+  owner.score = owner.score+points
+  -- the score on screen waits for the light of the hit
+  if getmetatable(owner) == Player then
+    owner.unseen = owner.unseen+points
+    signal.after(self.position, function() owner.unseen = owner.unseen-points end)
+  end
   if not self.shot.hit then
     self.shot.hit = true
     self.owner.hits = self.owner.hits+1
@@ -651,7 +672,7 @@ function Rocket:explode()
   grid.ripple(self.position, w.radius*0.7)
   audio.play_at(w.blast, self.position)
   if w.blast == "nuke" then
-    fx.quake()
+    fx.quake(self.position)
   end
   for _,b in ipairs(universe.bodies) do
     local kind = getmetatable(b)

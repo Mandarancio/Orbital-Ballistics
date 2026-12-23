@@ -221,13 +221,16 @@ end
 
 -- path of a shot as a flat list of points, up to the first body it meets;
 -- returns that body and its position at that moment too
-function Phys:trace(f, x, y, vx, vy, g)
+-- blind: a player who can't know where the enemy planets are, so the path goes
+-- through them
+function Phys:trace(f, x, y, vx, vy, g, blind)
   local points = {x, y}
   local dt = f.dt
   for s=1,f.steps do
     for i=1,#f.obj do
       local dx, dy = f.x[i][s]-x, f.y[i][s]-y
-      if dx*dx+dy*dy <= f.r[i]^2 then
+      local o = f.obj[i]
+      if dx*dx+dy*dy <= f.r[i]^2 and not (blind and o.player and o.player ~= blind) then
         return points, f.obj[i], f.x[i][s], f.y[i][s]
       end
     end

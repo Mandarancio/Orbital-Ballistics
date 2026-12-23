@@ -185,6 +185,8 @@ function Game.new(player_name,N_player, N_ai, Player_center, sun, mission)
   g.cam_offset = Vec2D.null()
   fx.clear()
   grid.clear()
+  signal.start(mission and mission.signal)
+  signal.look(g.player.selected.position.x, g.player.selected.position.y, g.player)
   return g
 end
 
@@ -297,8 +299,12 @@ function Game:draw()
   love.graphics.scale(self.scale, self.scale)
   love.graphics.translate(-cam.x, -cam.y)
   grid.draw(cam, self.scale)
-  for _,body in pairs(universe.bodies) do
-    body:draw(self.scale)
+  if signal.speed then
+    signal.draw(self.scale)
+  else
+    for _,body in pairs(universe.bodies) do
+      body:draw(self.scale)
+    end
   end
   self:draw_wells()
   if self.player.radar then
@@ -323,6 +329,22 @@ end
 -- where the enemy rockets in flight are going
 function Game:draw_radar()
   local f = nil
+  if signal.speed then
+    -- computed present position of the enemy planets
+    fx.pen(self.scale)
+    for _,b in ipairs(self.ai.bodies) do
+      if not signal.confirmed(b) then
+        local x, y, r, a = b.position.x, b.position.y, math.max(b.radius, 6/self.scale), fx.time
+        love.graphics.setColor(1, 1, 0.5, 0.8)
+        for i=0,3 do
+          love.graphics.arc('line', 'open', x, y, r, a+i*math.pi/2, a+i*math.pi/2+0.8, 6)
+        end
+        love.graphics.setColor(1, 1, 0.5, 0.25)
+        local from = signal.position(b)
+        love.graphics.line(from.x, from.y, x, y)
+      end
+    end
+  end
   for _,r in ipairs(universe.bodies) do
     if getmetatable(r) == Rocket and r.owner ~= self.player and not r.weapon.turn then
       f = f or universe:forecast(3.5, 0.07)
@@ -370,6 +392,23 @@ function Game:draw_weapons()
     g.setColor(0.5, 1, 0.5, 1)
     g.print("Satellites "..#sel.swarm.sats.."/"..sel.swarm.max, x+12, y+4)
   end
+end
+
+-- how old the picture of each planet is
+function Game:draw_delays()
+  local cam = self:camera()
+  love.graphics.setFont(smallFont)
+  signal.each(function(b, x, y, delay)
+    if getmetatable(b) == Body and delay > 0.25 then
+      local sx = screen.cx+(x-cam.x)*self.scale
+      local sy = screen.cy+(y-cam.y)*self.scale+math.max(b.radius*self.scale, 12)+8
+      if sx > 0 and sx < screen.w and sy > 90 and sy < screen.h-70 then
+        local s = string.format("%.1f s", delay)
+        love.graphics.setColor(b.color.red, b.color.green, b.color.blue, 0.75)
+        love.graphics.print(s, sx-smallFont:getWidth(s)/2, sy)
+      end
+    end
+  end)
 end
 
 function Game:draw_objective()
@@ -442,9 +481,12 @@ function Game:draw_text()
   end
   love.graphics.setFont(smallFont)
   love.graphics.print(string, 2,bfh+4+sfh)
-  love.graphics.print('Score : '..self.player.score,2, bfh+8+2*sfh)
+  love.graphics.print('Score : '..(self.player.score-self.player.unseen),2, bfh+8+2*sfh)
   if self.player.selected~=nil then
     self:draw_rockets(self.player.selected.rockets, smallFont:getWidth(string)+10,bfh+2+2*sfh,4,sfh)
+  end
+  if signal.speed then
+    self:draw_delays()
   end
   self:draw_weapons()
   self:draw_objective()
@@ -514,12 +556,18 @@ function Game:update(dt)
     if self.storm then
       self:update_storm(dt)
     end
+    signal.record()
     self.time = self.time+dt
     self:check_end()
   elseif self.gameover then
     self.over_time = self.over_time+dt
   end
   self:update_camera(dt)
+  local cam = self:camera()
+  signal.look(cam.x, cam.y, self.player)
+  if not self.in_pause then
+    signal.update()
+  end
 end
 
 -- asteroids falling on the vip planet, one after the other
@@ -565,7 +613,8 @@ function Game:draw_storm()
   local cam = self:camera()
   love.graphics.setLineWidth(2)
   for _,b in ipairs(self:asteroids()) do
-    local x, y = (b.position.x-cam.x)*self.scale, (b.position.y-cam.y)*self.scale
+    local p = signal.position(b)
+    local x, y = (p.x-cam.x)*self.scale, (p.y-cam.y)*self.scale
     local mx, my = screen.cx-50, screen.cy-60
     local k = math.max(math.abs(x)/mx, math.abs(y)/my)
     if k > 1 then
@@ -592,11 +641,21 @@ function Game:finish(won)
   end
 end
 
+-- with delayed signals the victory is known when its light arrives
+function Game:enemy_seen_dead()
+  for _,b in ipairs(self.ai.bodies) do
+    if not signal.confirmed(b) then
+      return false
+    end
+  end
+  return true
+end
+
 function Game:check_end()
   local m = self.mission
   if self.player:points()==0 then
     self:finish(false)
-  elseif not self.storm and self.ai:points()==0 then
+  elseif not self.storm and self.ai:points()==0 and self:enemy_seen_dead() then
     self:finish(true)
   elseif m then
     if m.goal == "survive" and self.time >= m.time then
@@ -646,6 +705,12 @@ function Game:continue()
   end
 end
 
+-- planets are clicked where they are seen
+function Game:clicked(p, x, y)
+  local d = signal.position(p)-p.position
+  return p:clicked(x-d.x, y-d.y, self.scale)
+end
+
 function Game:mousepressed(x, y, button)
   if self:show_result() and button == 1 then
     self:continue()
@@ -661,7 +726,7 @@ function Game:mousepressed(x, y, button)
     cx = cx + cam.x
     cy = cy + cam.y
     for _,p in pairs(self.player.bodies) do
-      if p~=nil and p ~= self.player.selected and p.points>0 and p:clicked(cx,cy,self.scale) then
+      if p~=nil and p ~= self.player.selected and p.points>0 and self:clicked(p, cx, cy) then
         if self.player.selected ~= nil then
           self.player.selected.selected = false
         end

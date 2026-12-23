@@ -264,6 +264,10 @@ function audio.play_at(name, pos, volume)
   if not audio.ready or game == nil then
     return
   end
+  signal.after(pos, function() audio.play_near(name, pos, volume) end)
+end
+
+function audio.play_near(name, pos, volume)
   local d = (pos-game:camera())*game.scale
   local far = d:mod()/screen.w
   audio.play(name, (volume or 1)/(1+2*far*far), max(-0.8, min(0.8, d.x/screen.w)))

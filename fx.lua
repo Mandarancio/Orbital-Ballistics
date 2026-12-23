@@ -1,10 +1,12 @@
 -- Short-lived visual effects and vector drawing helpers. Purely cosmetic:
 -- nothing in here is read by the physics, and randomness comes from
 -- love.math.random so the gameplay math.random stream is untouched.
+require("signal")
+
 fx = {}
 fx.time = 0
 fx.items = {}
-fx.max_items = 400
+fx.max_items = 700
 fx.shake = 0
 fx.shake_max = 9
 fx.transition = 0
@@ -22,7 +24,7 @@ local function add(item)
   if #fx.items >= fx.max_items then
     table.remove(fx.items, 1)
   end
-  item.t = 0
+  item.t0 = fx.time
   fx.items[#fx.items+1] = item
 end
 
@@ -70,22 +72,17 @@ function fx.launch_flash(pos, speed, angle, color)
   end
 end
 
-function fx.quake()
-  fx.shake = 1
+function fx.quake(pos)
+  signal.after(pos, function() fx.shake = 1 end)
 end
 
 function fx.update(dt)
   fx.time = fx.time + dt
   fx.shake = math.max(0, fx.shake - dt*2)
   local alive = {}
+  local keep = signal.speed and signal.memory or 0
   for _,e in ipairs(fx.items) do
-    e.t = e.t + dt
-    if e.t < e.life then
-      e.x = e.x + e.vx*dt
-      e.y = e.y + e.vy*dt
-      if e.kind == "shard" then
-        e.a = e.a + e.spin*dt
-      end
+    if fx.time-e.t0 < e.life+keep then
       alive[#alive+1] = e
     end
   end
@@ -132,18 +129,26 @@ function fx.draw(scale)
   local k = math.max(1, 0.5/scale)
   fx.pen(scale)
   for _,e in ipairs(fx.items) do
-    local q = e.t/e.life
-    local c = e.color
-    if e.kind == "ring" then
-      love.graphics.setColor(c.red, c.green, c.blue, (1-q)^1.5)
-      love.graphics.circle('line', e.x, e.y, k*(e.r0+(e.r1-e.r0)*(1-(1-q)^3)), 28)
-    else
-      -- white hot, cooling down to the team color
-      local h = math.max(0, 1-3*q)
-      love.graphics.setColor(c.red+(1-c.red)*h, c.green+(1-c.green)*h, c.blue+(1-c.blue)*h, 1-q*q)
-      local dx, dy = math.cos(e.a)*e.len*k/2, math.sin(e.a)*e.len*k/2
-      love.graphics.line(e.x-dx, e.y-dy, e.x+dx, e.y+dy)
+    local t = fx.time-e.t0-signal.delay(e.x, e.y)
+    if t >= 0 and t < e.life then
+      fx.draw_item(e, t, k)
     end
+  end
+end
+
+function fx.draw_item(e, t, k)
+  local q, c = t/e.life, e.color
+  local x, y = e.x+e.vx*t, e.y+e.vy*t
+  if e.kind == "ring" then
+    love.graphics.setColor(c.red, c.green, c.blue, (1-q)^1.5)
+    love.graphics.circle('line', x, y, k*(e.r0+(e.r1-e.r0)*(1-(1-q)^3)), 28)
+  else
+    -- white hot, cooling down to the team color
+    local h = math.max(0, 1-3*q)
+    love.graphics.setColor(c.red+(1-c.red)*h, c.green+(1-c.green)*h, c.blue+(1-c.blue)*h, 1-q*q)
+    local a = e.a+e.spin*t
+    local dx, dy = math.cos(a)*e.len*k/2, math.sin(a)*e.len*k/2
+    love.graphics.line(x-dx, y-dy, x+dx, y+dy)
   end
 end
 

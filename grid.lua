@@ -15,14 +15,13 @@ function grid.ripple(pos, size)
   if #grid.ripples > 12 then
     table.remove(grid.ripples, 1)
   end
-  grid.ripples[#grid.ripples+1] = {x=pos.x, y=pos.y, size=size, t=0, life=1.6}
+  grid.ripples[#grid.ripples+1] = {x=pos.x, y=pos.y, size=size, t0=fx.time, life=1.6}
 end
 
 function grid.update(dt)
   for i=#grid.ripples,1,-1 do
     local r = grid.ripples[i]
-    r.t = r.t+dt
-    if r.t >= r.life then
+    if fx.time-r.t0 >= r.life+(signal.speed and signal.memory or 0) then
       table.remove(grid.ripples, i)
     end
   end
@@ -31,11 +30,18 @@ end
 -- flat list x, y, reach, reach, ... of everything that bends the grid
 local function weights()
   local w = {}
-  for _,b in ipairs(universe.bodies) do
+  local function add(b, x, y)
     if b.mass > 1 then
-      w[#w+1] = b.position.x
-      w[#w+1] = b.position.y
+      w[#w+1] = x
+      w[#w+1] = y
       w[#w+1] = b.radius*(2.4+0.32*log(1+b.mass))
+    end
+  end
+  if signal.speed then
+    signal.each(add)
+  else
+    for _,b in ipairs(universe.bodies) do
+      add(b, b.position.x, b.position.y)
     end
   end
   for _,b in ipairs(universe.wells or {}) do
@@ -45,6 +51,8 @@ local function weights()
   end
   return w
 end
+
+local waves = {}
 
 local function bend(w, x, y)
   local ox, oy = 0, 0
@@ -56,7 +64,7 @@ local function bend(w, x, y)
       ox, oy = ox+dx*k, oy+dy*k
     end
   end
-  for _,r in ipairs(grid.ripples) do
+  for _,r in ipairs(waves) do
     local dx, dy = x-r.x, y-r.y
     local d = sqrt(dx*dx+dy*dy)+0.01
     local q = r.t/r.life
@@ -72,6 +80,13 @@ end
 -- drawn inside the world transform
 function grid.draw(cam, scale)
   local w = weights()
+  waves = {}
+  for _,r in ipairs(grid.ripples) do
+    r.t = fx.time-r.t0-signal.delay(r.x, r.y)
+    if r.t >= 0 and r.t < r.life then
+      waves[#waves+1] = r
+    end
+  end
   -- spacing doubles as the view zooms out; lines fade in and out so that the
   -- change is never visible: brightness only depends on level+f
   local z = log(72/scale)/log(2)

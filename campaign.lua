@@ -1,5 +1,5 @@
 -- Campaign: story, mission data, saved progress and the mission select screen.
--- The player commands the outposts of the Earth Empire. After mission 12 the
+-- The player commands the outposts of the Earth Empire. After The Long Fall the
 -- story splits ("obey" or "refuse"), each path has its own last two missions.
 --
 -- Mission fields:
@@ -17,6 +17,8 @@
 --   issue    weapon handed out from this mission on
 --   storm    count, every (seconds), distance, speed of the asteroids
 --   music    "battle" (default) or "tense", see audio.lua
+--   signal   speed of light: from there on the player sees old news, see
+--            signal.lua (about 320, 700 around the sun)
 --   par      combat score worth full marks in the rating
 --   after    lines shown on the result page
 campaign = {}
@@ -201,8 +203,8 @@ campaign.missions = {
     }
   },
   {
-    id="pact", act=2, name="The Pact", goal="destroy", sun=true, par=400, scale=0.25, issue="heavy",
-    brief={"Mars, Ceres, Europa and Titan have", "signed a pact. Their ships meet", "close to the sun, where they", "think we cannot aim.", "", "New issue: HEAVY rockets. Slow,", "but one hit settles most things."},
+    id="pact", signal=700, act=2, name="The Pact", goal="destroy", sun=true, par=400, scale=0.25, issue="heavy",
+    brief={"Mars, Ceres, Europa and Titan have", "signed a pact. They meet around", "the sun, light-seconds apart: you", "see each of them where it WAS.", "Aim where it is going to be. Every", "outpost sees a different past.", "", "New issue: HEAVY rockets."},
     after={"We won the battle. Every colony", "in the system watched it live."},
     ai={error=0.14, interval={4,2}, weapons=rebels},
     bodies={
@@ -216,7 +218,7 @@ campaign.missions = {
     }
   },
   {
-    id="pluto", act=3, name="Pluto and Charon", goal="destroy", par=350, binary=300, music="tense",
+    id="pluto", signal=320, act=3, name="Pluto and Charon", goal="destroy", par=350, binary=300, music="tense",
     brief={"Pluto has joined the Pact. We hold", "Charon. The two have faced each", "other since before there were", "people, and always will.", "", "Fire straight across, or let two", "gravities carry your shot around."},
     after={"Charon now circles a tomb.", "It still shows it the same face."},
     ai={error=0.14, interval={3.5,2}, weapons=rebels},
@@ -229,7 +231,20 @@ campaign.missions = {
     }
   },
   {
-    id="fire", act=3, name="Stolen Fire", goal="destroy", par=350,
+    id="late", signal=300, act=3, name="Old News", goal="destroy", par=250,
+    brief={"Enceladus has joined the Pact and", "stopped answering our calls.", "", "It is far from every relay, and", "news travels slowly out here.", "Strike before they are ready.", "", "Do not wait for a reply."},
+    after={"A message arrives, sent six hours ago:", "'Enceladus surrenders. Our guns are", "automatic, we are shutting them down.", "Please confirm.'"},
+    ai={error=0.16, interval={4,2}, weapons=rebels},
+    bodies={
+      {side="dead", mass=4000, radius=46},
+      {side="player", name="Far Post", mass=2, radius=22, orbit={330,180}, swarm=5},
+      {side="player", name="Listener", mass=2, radius=18, orbit={450,80}, swarm=3},
+      {side="ai", name="Enceladus", mass=2, radius=22, orbit={570,0}, swarm=2},
+      {side="ai", name="Mimas", mass=2, radius=20, orbit={700,-110}, swarm=1},
+    }
+  },
+  {
+    id="fire", signal=340, act=3, name="Stolen Fire", goal="destroy", par=350,
     brief={"The rebels copied our lasers and", "satellites. Then they improved", "them, which is worse.", "", "A blue ring is a loaded laser. It", "stops one rocket, then recharges:", "send more than one."},
     after={"The engineers were Earthborn.", "This must not become known."},
     ai={error=0.14, interval={3.5,2}, weapons={"standard","cluster","guided"}},
@@ -242,7 +257,7 @@ campaign.missions = {
     }
   },
   {
-    id="fall", act=3, name="The Long Fall", goal="storm", par=300, music="tense",
+    id="fall", signal=450, act=3, name="The Long Fall", goal="storm", par=200, music="tense",
     storm={count=22, every=5.2, distance=950, speed=58},
     brief={"The miners have turned their tugs", "around. Asteroids are falling on", "Earth, dozens of them.", "", "Earth cannot shoot. Your outposts", "can: switch with TAB, and cover", "every direction. Arrows show what", "you do not see yet."},
     after={"Earth looked up, for the first time.", "Panic. Then a vote, for Directive 13."},
@@ -260,7 +275,7 @@ campaign.missions = {
 campaign.endings = {
   obey = {
     {
-      id="hope", act=3, name="New Hope", goal="destroy", par=300,
+      id="hope", signal=330, act=3, name="New Hope", goal="destroy", par=300,
       brief={"New Hope has no weapons. The two", "ships that guard it do.", "", "They are transmitting names, one", "after the other. You may turn the", "radio off, Commander."},
       after={"The list was still going", "when the signal stopped."},
       ai={error=0.13, interval={3.2,2}, weapons={"standard","cluster","guided"}},
@@ -273,7 +288,7 @@ campaign.endings = {
       }
     },
     {
-      id="mars", act=3, name="Red Silence", goal="destroy", par=450, music="tense",
+      id="mars", signal=330, act=3, name="Red Silence", goal="destroy", par=450, music="tense",
       brief={"Mars is all that is left of the", "Pact: thick armor, a laser, a full", "swarm, and people with nowhere", "else to go.", "", "Finish it."},
       after={"There is nobody left to disobey."},
       ai={error=0.13, interval={3.2,2}, weapons={"standard","cluster","heavy","guided"}},
@@ -289,12 +304,12 @@ campaign.endings = {
   },
   refuse = {
     {
-      id="shield", act=3, name="Shield of Hope", goal="escort", par=300, you="Pact", enemy_color={red=0.5,green=0.7,blue=1,alpha=1},
+      id="shield", signal=330, act=3, name="Shield of Hope", goal="escort", par=300, you="Pact", enemy_color={red=0.5,green=0.7,blue=1,alpha=1},
       brief={"You turned your guns around. The", "Senate sent another fleet, with", "the same order.", "", "New Hope cannot defend itself.", "It has you now. They are not sure", "yet what to think about it."},
       after={"Forty thousand people are alive.", "A child asked for your name. You lied."},
       ai={error=0.15, interval={3.8,2}, weapons={"standard","cluster","kinetic"}},
       bodies={
-        {side="player", name="New Hope", mass=4000, radius=44, swarm=6, unarmed=true, vip=true, armor=1.6},
+        {side="player", name="New Hope", mass=4000, radius=44, swarm=6, unarmed=true, vip=true, armor=2.1},
         {side="player", name="Mutiny", mass=2, radius=22, orbit={200,180}, swarm=4},
         {side="player", name="Mercy", mass=2, radius=20, orbit={310,0}, swarm=3},
         {side="ai", name="Vigilant", mass=2, radius=20, orbit={440,90}, swarm=2, laser=8},
@@ -303,7 +318,7 @@ campaign.endings = {
       }
     },
     {
-      id="earth", act=3, name="Earth", goal="destroy", par=450, music="tense", you="Pact", enemy_color={red=0.5,green=0.7,blue=1,alpha=1},
+      id="earth", signal=330, act=3, name="Earth", goal="destroy", par=450, music="tense", you="Pact", enemy_color={red=0.5,green=0.7,blue=1,alpha=1},
       brief={"The blue planet, at last. Few of", "your crew have ever seen it.", "", "It has every weapon you were ever", "issued, and some you were not.", "Break the fleet, and the Senate", "will fall by itself."},
       after={"The guns of Earth are silent.", "It starts to rain over Geneva."},
       ai={error=0.13, interval={3.2,2}, weapons={"standard","cluster","kinetic","emp"}},
@@ -377,7 +392,7 @@ end
 
 function campaign.unlocked(i)
   local list = campaign.list()
-  return i == 1 or campaign.progress[list[i-1].id] ~= nil and (i <= #campaign.missions or campaign.path ~= nil)
+  return i == 1 or campaign.progress[list[i].id] ~= nil or campaign.progress[list[i-1].id] ~= nil and (i <= #campaign.missions or campaign.path ~= nil)
 end
 
 -- weapons handed out by the story so far
@@ -538,7 +553,7 @@ end
 
 -- screens -------------------------------------------------------------------
 
-local row = {x=50, y=92, w=300, h=26, step=31}
+local row = {x=50, y=92, w=300, h=25, step=29}
 local launch = {x=400, y=486, w=165, h=40}
 local research = {x=577, y=486, w=165, h=40}
 local obey = {x=120, y=420, w=260, h=48}

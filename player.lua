@@ -17,6 +17,7 @@ function Player.n(name, bodies, selected)
   p.cool = {}
   p.hits = 0
   p.weapon = "standard"
+  p.unseen = 0
   p.weapons = weapon_order
   selected.selected = true
 
@@ -185,8 +186,13 @@ function PlayerAI:find_shot(o, target, weapon)
   if best > 25 then
     return nil
   end
+  -- old information makes for worse aim
+  local spread = self.config.error
+  if signal.speed then
+    spread = spread*(1+0.25*math.min(4, math.sqrt(dx*dx+dy*dy)/signal.speed))
+  end
   local function noise()
-    return (math.random()+math.random()+math.random()-1.5)*2*self.config.error
+    return (math.random()+math.random()+math.random()-1.5)*2*spread
   end
   ba = ba+noise()
   bp = math.max(0.3, math.min(0.99, bp*(1+noise()*0.5)))

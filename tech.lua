@@ -1,6 +1,6 @@
 -- Technology tree of the campaign: three branches of four technologies, paid
 -- with tribute (one per medal). A technology needs the previous one of its
--- branch. Everything can be sold back at full price between missions.
+-- branch, or the one given by needs. Everything can be sold back at full price between missions.
 -- Technologies with a weapon add it to the arsenal; the others have an apply
 -- function, called on each planet of the player when a mission starts.
 tech = {}
@@ -9,6 +9,7 @@ tech.loadout = {"standard"}   -- up to 4 weapons; the rocket always comes along
 tech.slots = 4
 tech.costs = {2, 3, 4, 6}
 tech.col, tech.row = 1, 1
+tech.rows = 5
 
 tech.branches = {
   {name="ORDNANCE", {id="kinetic", name="Kinetic slug", weapon="kinetic", text="Tungsten at absurd speed. Hardly bends, and satellites rarely catch it."},
@@ -22,7 +23,9 @@ tech.branches = {
     {id="laser", name="Laser interceptor", text="Every planet shoots down a rocket that comes close, then recharges for 6 seconds.",
       apply=function(b) Defence.add_laser(b, 6) end},
     {id="repair", name="Repair crews", text="Planets slowly heal during the battle.",
-      apply=function(b) b.repair = 0.5 end}},
+      apply=function(b) b.repair = 0.5 end},
+    {id="relay", name="Signal relays", cost=3, needs=1, text="Your outposts share what they see: each thing appears as recent as the closest one sees it.",
+      apply=function(b) b.player.relay = true end}},
   {name="EXOTIC", {id="drones", name="Attack drones", weapon="drones", text="Four hunters that clear the satellites, then dive on the planet."},
     {id="asteroid", name="Asteroid tug", weapon="asteroid", text="Hurls a rock that five satellites could not stop. Costs no rockets, but needs 20 seconds."},
     {id="decoys", name="Decoys", text="Two false planets around each of yours. Nearly half of the enemy shots go for them.",
@@ -30,12 +33,21 @@ tech.branches = {
     {id="well", name="Gravity well", weapon="well", text="Opens a pit in space for 12 seconds. Every rocket nearby falls towards it, yours too."}}
 }
 
+function tech.cost(col, tier)
+  return tech.branches[col][tier].cost or tech.costs[tier]
+end
+
+-- tier of the technology it depends on, 0 for none
+local function needs(branch, tier)
+  return branch[tier].needs or tier-1
+end
+
 function tech.spent()
   local sum = 0
-  for _,branch in ipairs(tech.branches) do
+  for col,branch in ipairs(tech.branches) do
     for tier,t in ipairs(branch) do
       if tech.owned[t.id] then
-        sum = sum+tech.costs[tier]
+        sum = sum+tech.cost(col, tier)
       end
     end
   end
@@ -49,12 +61,13 @@ end
 -- "owned", "open" (can be bought), "poor" (needs more tribute) or "locked"
 function tech.state(col, tier)
   local branch = tech.branches[col]
+  local before = needs(branch, tier)
   if tech.owned[branch[tier].id] then
     return "owned"
-  elseif tier > 1 and not tech.owned[branch[tier-1].id] then
+  elseif before > 0 and not tech.owned[branch[before].id] then
     return "locked"
   end
-  return tech.tribute() >= tech.costs[tier] and "open" or "poor"
+  return tech.tribute() >= tech.cost(col, tier) and "open" or "poor"
 end
 
 -- weapons that can be taken along
@@ -113,8 +126,12 @@ end
 function tech.toggle(col, tier)
   local branch, state = tech.branches[col], tech.state(col, tier)
   if state == "owned" then
-    for i=tier,#branch do
-      tech.owned[branch[i].id] = nil
+    tech.owned[branch[tier].id] = nil
+    for i=tier+1,#branch do
+      local before = needs(branch, i)
+      if before > 0 and not tech.owned[branch[before].id] then
+        tech.owned[branch[i].id] = nil
+      end
     end
     tech.check_loadout()
     audio.ui("back")
@@ -148,11 +165,11 @@ end
 
 -- screen, shown by campaign.lua ----------------------------------------------
 
-local box = {x=50, y=112, w=226, h=48, dx=237, dy=57}
-local slot = {x=50, y=446, w=132, h=26, dx=142, dy=32}
+local box = {x=50, y=110, w=226, h=40, dx=237, dy=47}
+local slot = {x=50, y=458, w=132, h=26, dx=142, dy=32}
 
 local function weapon_row(row, col)
-  return (row-5)*5+col
+  return (row-tech.rows-1)*5+col
 end
 
 function tech.draw_text()
@@ -186,17 +203,17 @@ function tech.draw_text()
       end
       g.setColor(r, gr, b, 1)
       g.rectangle('line', x, y, box.w, box.h)
-      if tier > 1 then
+      if needs(branch, tier) == tier-1 and tier > 1 then
         g.line(x+box.w/2, y, x+box.w/2, y-(box.dy-box.h))
       end
       if selected then
         g.setColor(1, 1, 1, 0.5+0.5*math.sin(crt.time*6))
         g.rectangle('line', x-3, y-3, box.w+6, box.h+6)
-        text = t.text.."  "..(state == "owned" and "ENTER : sell" or state == "locked" and "Needs the one above" or state == "open" and "ENTER : develop" or "Not enough tribute")
+        text = t.text.."  "..(state == "owned" and "ENTER : sell" or state == "locked" and "Needs "..branch[needs(branch, tier)].name or state == "open" and "ENTER : develop" or "Not enough tribute")
         g.setColor(r, gr, b, 1)
       end
-      g.print(t.name, x+10, y+6)
-      g.print(state == "owned" and "active" or "cost "..tech.costs[tier], x+10, y+26)
+      g.print(t.name, x+10, y+3)
+      g.print(state == "owned" and "active" or "cost "..tech.cost(col, tier), x+10, y+20)
     end
   end
   g.setColor(0.5, 0.8, 0.5, 1)
@@ -214,29 +231,37 @@ function tech.draw_text()
     end
     g.rectangle('line', x, y, slot.w, slot.h)
     g.print((at and at.." " or "- ")..weapons[w].name, x+8, y+4)
-    if tech.row >= 5 and weapon_row(tech.row, tech.col) == i then
+    if tech.row > tech.rows and weapon_row(tech.row, tech.col) == i then
       g.setColor(1, 1, 1, 0.5+0.5*math.sin(crt.time*6))
       g.rectangle('line', x-3, y-3, slot.w+6, slot.h+6)
       text = weapons[w].name..": "..weapons[w].info..".  "..(w == "standard" and "Always on board" or at and "ENTER : unload" or "ENTER : load")
     end
   end
   g.setColor(0.85, 0.95, 0.85, 1)
-  g.printf(text, 54, 346, 690)
+  g.printf(text, 54, 360, 690)
 end
 
 local function move(dcol, drow)
   local count = #tech.arsenal()
   local col, row = tech.col+dcol, tech.row+drow
-  local last = 4+math.ceil(count/5)
+  local last = tech.rows+math.ceil(count/5)
   row = math.max(1, math.min(last, row))
-  local width = row <= 4 and #tech.branches or math.min(5, count-(row-5)*5)
-  tech.row = row
-  tech.col = math.max(1, math.min(width, col))
+  local width = row <= tech.rows and #tech.branches or math.min(5, count-(row-tech.rows-1)*5)
+  col = math.max(1, math.min(width, col))
+  -- not every branch has the last tier
+  if row <= tech.rows and tech.branches[col][row] == nil then
+    if drow == 0 then
+      return
+    end
+    row = row+drow
+    col = math.max(1, math.min(col, count))
+  end
+  tech.col, tech.row = col, row
   audio.ui("move")
 end
 
 function tech.activate()
-  if tech.row <= 4 then
+  if tech.row <= tech.rows then
     tech.toggle(tech.col, tech.row)
   else
     local w = tech.arsenal()[weapon_row(tech.row, tech.col)]
@@ -271,7 +296,7 @@ function tech.mousepressed(x, y)
     end
   end
   for col=1,#tech.branches do
-    for tier=1,4 do
+    for tier=1,#tech.branches[col] do
       local bx, by = box.x+(col-1)*box.dx, box.y+(tier-1)*box.dy
       if x >= bx and x <= bx+box.w and y >= by and y <= by+box.h then
         hit(col, tier)
@@ -283,7 +308,7 @@ function tech.mousepressed(x, y)
     local col, line = (i-1)%5, math.floor((i-1)/5)
     local bx, by = slot.x+col*slot.dx, slot.y+line*slot.dy
     if x >= bx and x <= bx+slot.w and y >= by and y <= by+slot.h then
-      hit(col+1, 5+line)
+      hit(col+1, tech.rows+1+line)
       return
     end
   end

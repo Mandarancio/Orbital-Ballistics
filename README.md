@@ -12,11 +12,15 @@ download the repo zip it and rename it in ```FILE_NAME.love``` finally run it wi
 
 You command the outposts of the Earth Empire, which rules the colonies of the solar system and takes nine tenths of all they produce. Colonies that miss their quota are made an example of. Then Earth puts a tax on water, and the colonies start to talk to each other...
 
-Fourteen missions in three acts, with a decision before the end that leads to two different endings. Every victory is rated on combat, accuracy and the health of your planets, for one to three medals. Progress is saved automatically. The two skirmish modes are quick random battles.
+Fifteen missions in three acts, with a decision before the end that leads to two different endings. Every victory is rated on combat, accuracy and the health of your planets, for one to three medals. Progress is saved automatically. The two skirmish modes are quick random battles.
+
+## Old light
+
+From The Pact on, distances are so large that news takes time to arrive. Everything is seen as it was when its light left: the farther it is from the selected outpost, the older the picture, and the number under a planet tells how old. Aim at where the target will be, not at where it appears. Each outpost sees a different reality, so changing planet (```tab```) changes what you know. Hits, sounds and victories are known only when their light arrives. Radar computes where the enemy planets are now, and signal relays let the outposts share what they see.
 
 ## Technology
 
-Each medal brings one tribute, to spend on twelve technologies in three branches: ordnance (kinetic slug, guided missile, EMP, nuke), defence (radar, satellite network, laser interceptor, repair crews) and exotic (attack drones, asteroid tug, decoys, gravity well). They can be sold back at full price between missions. Up to four weapons can be taken into a battle.
+Each medal brings one tribute, to spend on thirteen technologies in three branches: ordnance (kinetic slug, guided missile, EMP, nuke), defence (radar, satellite network, laser interceptor, repair crews, signal relays) and exotic (attack drones, asteroid tug, decoys, gravity well). They can be sold back at full price between missions. Up to four weapons can be taken into a battle.
 
 ## Controls
 
