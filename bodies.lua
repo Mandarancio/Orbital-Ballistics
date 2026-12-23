@@ -6,6 +6,8 @@ require("audio")
 max_rocket_speed = 300
 -- lifetimes and reloads are in ticks of 1/60 s, advanced by dt
 ticks_per_second = 60
+-- time to rebuild one rocket
+reload_ticks = 360
 
 -- speed multiplies the launch speed, cost is in rockets, armor is how many
 -- satellites it takes to stop it, split is the delay in ticks
@@ -335,7 +337,7 @@ end
 function Body:itinerary(old, dt)
   if self.reload and self.rockets<self.max_rockets then
     self.create = self.create+dt*ticks_per_second
-    if self.create >= 1000 then
+    if self.create >= reload_ticks then
       self.create = 0
       self.rockets = self.rockets+1
     end

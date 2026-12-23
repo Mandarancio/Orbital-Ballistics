@@ -4,6 +4,7 @@ require("bodies")
 require("vec2d")
 require("fx")
 require("swarm")
+require("grid")
 
 Game  = {}
 Game.__index = Game
@@ -154,9 +155,6 @@ function Game.new(player_name,N_player, N_ai, Player_center, sun, mission)
   g.scale = 0.5
   universe =  Phys.n(1e2)
   g.winner = ""
-  g.bg =love.graphics.newImage("bg_tail.png")
-  g.bg:setWrap("repeat", "repeat")
-  g.quad = love.graphics.newQuad(-8*screen.w, -8*screen.h, 16*screen.w,16*screen.h, g.bg:getWidth(), g.bg:getHeight())
 
   g.sun  = sun
   g.central_body = nil
@@ -166,6 +164,7 @@ function Game.new(player_name,N_player, N_ai, Player_center, sun, mission)
   g.cam_target = g.player.selected
   g.cam_offset = Vec2D.null()
   fx.clear()
+  grid.clear()
   return g
 end
 
@@ -181,7 +180,7 @@ function Game:draw_rockets(num, x, y, w, h)
     x = x+w+ts
   end
   if self.player.selected.create>0 then
-    local hh = h*self.player.selected.create/1000
+    local hh = h*self.player.selected.create/reload_ticks
     love.graphics.rectangle('fill', x, y-hh, w, hh)
     love.graphics.rectangle('line', x, y-hh, w, hh)
   end
@@ -262,15 +261,14 @@ function Game:update_camera(dt)
 end
 
 function Game:draw()
-  love.graphics.setColor(0.3, 0.6, 0.3, 1)
   local cam = self:camera()
   local sx, sy = fx.shake_offset()
-  love.graphics.draw(self.bg,self.quad,-screen.w*8+sx,-screen.h*8+sy,0,1,1,self.scale*cam.x,self.scale*cam.y)
   stars.draw()
   love.graphics.push()
   love.graphics.translate(screen.cx+sx, screen.cy+sy)
   love.graphics.scale(self.scale, self.scale)
   love.graphics.translate(-cam.x, -cam.y)
+  grid.draw(cam, self.scale)
   for _,body in pairs(universe.bodies) do
     body:draw(self.scale)
   end
@@ -412,6 +410,7 @@ end
 function Game:update(dt)
   if not self.in_pause then
     fx.update(dt)
+    grid.update(dt)
   end
   if not self.in_pause and not self.gameover then
     universe:update(dt)

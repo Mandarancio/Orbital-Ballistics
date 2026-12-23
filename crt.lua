@@ -8,6 +8,7 @@ crt.text = nil
 crt.tw = 0
 crt.th = 0
 crt.time = 0
+crt.distortion = 0.07
 crt.shader = nil
 crt.glow = nil
 crt.glow_tmp = nil
@@ -78,7 +79,7 @@ function crt.init()
   crt.shader = love.graphics.newShader(crt_source)
   crt.shader:send("scanline", 0.3)
   crt.shader:send("vignette", 0.8)
-  crt.shader:send("distortion", 0.07)
+  crt.shader:send("distortion", crt.distortion)
   crt.shader:send("time", 0)
   crt.shader:send("glow", 1.1)
   crt.bright_shader = love.graphics.newShader(bright_source)
@@ -87,6 +88,16 @@ end
 
 function crt.update(dt)
   crt.time = crt.time + dt
+end
+
+-- same distortion as the shader: where on the flat picture a window pixel is
+function crt.unwarp(x, y)
+  if not crt.enabled then
+    return x, y
+  end
+  local u, v = (x/screen.w-0.5)*2.08, (y/screen.h-0.5)*2.08
+  local k = crt.distortion
+  return ((u+u*v*v*k)*0.5+0.5)*screen.w, ((v+v*u*u*k)*0.5+0.5)*screen.h
 end
 
 function crt.toggle()

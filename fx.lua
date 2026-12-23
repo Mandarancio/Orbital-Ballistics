@@ -57,6 +57,7 @@ function fx.shatter(body)
       math.atan2(y1-y0, x1-x0), math.sqrt((x1-x0)^2+(y1-y0)^2), body.color, rnd(0.8,1.8))
   end
   fx.ring(body.position, body.speed, body.color, body.radius, body.radius*4+30, 0.9)
+  grid.ripple(body.position, body.radius*2+20)
   fx.ring(body.position, body.speed, body.color, body.radius*0.5, body.radius*2.5+20, 1.3)
 end
 

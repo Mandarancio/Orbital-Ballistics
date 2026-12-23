@@ -100,6 +100,7 @@ function love.update(dt)
 end
 
 function love.mousepressed(x, y, button, isTouch)
+  x, y = crt.unwarp(x, y)
   if in_game == status.game then
     game:mousepressed(x, y, button)
   elseif in_game == status.menu then
@@ -112,12 +113,14 @@ function love.mousepressed(x, y, button, isTouch)
 end
 
 function love.mousemoved(x, y, dx, dy)
+  x, y = crt.unwarp(x, y)
   if in_game == status.game then
     game:mousemoved(x,y)
   end
 end
 
 function love.mousereleased(x, y, button, isTouch)
+  x, y = crt.unwarp(x, y)
   if in_game == status.game then
     game:mousereleased(x,y, button)
   end
