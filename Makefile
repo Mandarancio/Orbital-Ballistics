@@ -16,7 +16,7 @@ install:
 	install -Dm644 dist/$(ID).desktop -t "$(D)/share/applications"
 	install -Dm644 dist/$(ID).metainfo.xml -t "$(D)/share/metainfo"
 	install -Dm644 dist/$(ID).svg -t "$(D)/share/icons/hicolor/scalable/apps"
-	install -Dm644 LICENSE dist/LICENSE.whitrabt.txt -t "$(D)/share/licenses/orbital-ballistics"
+	install -Dm644 LICENSE dist/LICENSE.whitrabt.txt -t "$(D)/share/licenses/$(ID)"
 
 # a single file to play with LÖVE on any system
 love:
