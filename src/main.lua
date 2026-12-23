@@ -18,8 +18,8 @@ screen ={
 }
 
 status = enum({"menu", "game", "help", "campaign"})
-bigFont = love.graphics.newFont("whitrabt.ttf",18)
-smallFont = love.graphics.newFont("whitrabt.ttf",16)
+bigFont = love.graphics.newFont("assets/whitrabt.ttf",18)
+smallFont = love.graphics.newFont("assets/whitrabt.ttf",16)
 smallFont:setLineHeight(1.3)
 game = nil
 help = nil

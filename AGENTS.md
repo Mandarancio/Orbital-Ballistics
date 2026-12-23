@@ -1,22 +1,22 @@
 # AGENTS.md
 
-LÖVE2D game ("Orbital Ballistics", formerly "Planetary Ballistics"): a planetary shooter where two sides launch rockets at each other's moons/planets in an N-body gravitational system. Pure Lua, single flat directory, no framework, no dependencies, no build step, no test suite, no linter config, no CI.
+LÖVE2D game ("Orbital Ballistics", formerly "Planetary Ballistics"): a planetary shooter where two sides launch rockets at each other's moons/planets in an N-body gravitational system. Pure Lua, sources in a flat `src/`, no framework, no dependencies, no build step, no test suite, no linter config, no CI.
 
 ## Running
 
 ```sh
-love .          # run from repo root (LÖVE 11.5 is installed at /usr/bin/love)
+./run.sh        # same as `love src` (LÖVE 11.5 is installed at /usr/bin/love)
 ```
 
-There is no test/lint tooling. `make install` (PREFIX, DESTDIR) installs the game with its desktop file, metainfo and icon from `dist/`; `make love` packs the `.love`; `dist/itch.sh` builds the Windows and Linux downloads in `build/`, as archives and as single executables (an AppImage; for Windows `dist/windows.c`, which unpacks LÖVE and the game from its resources to a temporary folder and deletes it at the end). A new asset must be added to both lists in the `Makefile`. For a release, add a `<release>` to `dist/*.metainfo.xml` and update the tag in its screenshot URLs, then tag `vX.Y.Z`. `icon.png` is rendered from `dist/*.svg`.
+There is no test/lint tooling. `make install` (PREFIX, DESTDIR) installs the game with its desktop file, metainfo and icon from `dist/`; `make love` packs the `.love`; `dist/itch.sh` builds the Windows and Linux downloads in `build/`, as archives and as single executables (an AppImage; for Windows `dist/windows.c`, which unpacks LÖVE and the game from its resources to a temporary folder and deletes it at the end). Everything in `src/*.lua` and `src/assets/` is packed. For a release, add a `<release>` to `dist/*.metainfo.xml` and update the tag in its screenshot URLs, then tag `vX.Y.Z`. `src/assets/icon.png` is rendered from `dist/*.svg`; `art/` has the drawings of the other images.
 
 The Flathub manifest lives in Flathub's own repository, and Flathub forbids AI-generated or AI-assisted content in manifests and submission pull requests: don't write them.
 
-There is no automated test path, but headless visual verification works: `SDL_AUDIODRIVER=dummy timeout N xvfb-run -a love .` for smoke runs (`XIO: fatal IO error` noise is benign), and for screenshots start a fixed-display `Xvfb :77`, run the game with `DISPLAY=:77`, then capture with ImageMagick `import -window root -display :77 out.png`. Do NOT use `love.graphics.captureScreenshot` — it segfaults under this mesa/xvfb stack. A harness dir with symlinked assets (`bg_tail.png`, `logo_nobg.png`, `whitrabt.ttf`) plus a `main.lua` that sets `package.path` and `dofile`s the repo's `main.lua` can drive screens (e.g. `menu:exec(2)` for a skirmish, `campaign.start(i)` for a mission) and quit on a timer. Set `XDG_DATA_HOME` to a temporary directory in such runs: winning a mission writes the player's save file.
+There is no automated test path, but headless visual verification works: `SDL_AUDIODRIVER=dummy timeout N xvfb-run -a love src` for smoke runs (`XIO: fatal IO error` noise is benign), and for screenshots start a fixed-display `Xvfb :77`, run the game with `DISPLAY=:77`, then capture with ImageMagick `import -window root -display :77 out.png`. Do NOT use `love.graphics.captureScreenshot` — it segfaults under this mesa/xvfb stack. A harness dir with a symlink to `src/assets` plus a `main.lua` that sets `package.path` and `dofile`s `src/main.lua` can drive screens (e.g. `menu:exec(2)` for a skirmish, `campaign.start(i)` for a mission) and quit on a timer. Set `XDG_DATA_HOME` to a temporary directory in such runs: winning a mission writes the player's save file.
 
 ## Architecture
 
-Entry point is `main.lua`, which defines LÖVE's global callbacks (`love.load`, `love.draw`, `love.update`, `love.keypressed`, `love.mousepressed/mousemoved/mousereleased`) and dispatches them to one of four screen objects, chosen by the global `in_game` via the `status` enum (`menu`, `game`, `help`, `campaign`):
+Entry point is `src/main.lua` (all modules below are in `src/`), which defines LÖVE's global callbacks (`love.load`, `love.draw`, `love.update`, `love.keypressed`, `love.mousepressed/mousemoved/mousereleased`) and dispatches them to one of four screen objects, chosen by the global `in_game` via the `status` enum (`menu`, `game`, `help`, `campaign`):
 
 - `menu.lua` — `Menu` screen; `Game.new(...)` is called from `Menu:exec` with hardcoded configs (2v3 planetary, 4v4 solar).
 - `game.lua` — `Game`; owns the `Phys` universe and the human `Player` + `PlayerAI`, handles input, camera (scale/translate), HUD, pause/game-over.
@@ -74,7 +74,7 @@ Core modules:
 - **Scoring**: a hit on an enemy scores the weapon's damage and refunds one rocket (not for bomblets), a destroyed satellite +5, friendly fire -30 (`Rocket:target`, `Rocket:intercepted`, `Rocket:struck`, `Rocket:explode` in bodies.lua). All bomblets of a cluster share one `shot`, so a launch counts as at most one hit for accuracy.
 - **Moons must stay light** (about 1/1000 of the central body or less): heavier ones pull each other out of orbit and crash within a minute or two. When adding a mission, simulate a few minutes without shots to check that no planet is lost.
 - **Weapons** are the `weapons` table in bodies.lua (fields documented there). Clusters, drone carriers and wells act by setting `to_remove`+`splitting`, handled in `Rocket:remove`; warheads (`blast`) explode there too, however the rocket ends. Rocket-rocket contact and satellites reduce `armor` instead of killing outright. Homing weapons (`turn`) fly past their own side's planets.
-- Assets are loaded with plain relative paths (`bg_tail.png`, `logo_nobg.png`, `whitrabt.ttf`) — the game must run with the repo root as working directory.
+- Assets are loaded as `assets/<name>` and modules by plain name: both are relative to `src/`, the root of the game for LÖVE.
 
 ## Style notes
 

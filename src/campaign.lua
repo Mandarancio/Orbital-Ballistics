@@ -575,7 +575,7 @@ end
 
 function campaign:draw()
   if self.bg == nil then
-    self.bg = love.graphics.newImage("bg_tail.png")
+    self.bg = love.graphics.newImage("assets/bg_tail.png")
     self.bg:setWrap("repeat", "repeat")
     self.quad = love.graphics.newQuad(-8*screen.w, -8*screen.h, 16*screen.w,16*screen.h, self.bg:getWidth(), self.bg:getHeight())
   end

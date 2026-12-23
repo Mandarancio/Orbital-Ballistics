@@ -33,7 +33,7 @@ cp LICENSE dist/LICENSE.whitrabt.txt build/$NAME-windows
 
 # single file for Windows: all the files as resources of dist/windows.c
 R=build/tmp/windows.rc
-magick icon.png -define icon:auto-resize=256,64,48,32,16 build/tmp/icon.ico
+magick src/assets/icon.png -define icon:auto-resize=256,64,48,32,16 build/tmp/icon.ico
 cat > build/tmp/manifest.xml <<'X'
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
@@ -86,7 +86,7 @@ cp -r build/$NAME-linux $A
 rm -f $A/OrbitalBallistics $A/love.desktop $A/love.svg $A/.DirIcon
 mv $A/AppRun $A/love.sh
 cp dist/$ID.desktop dist/$ID.svg $A
-cp icon.png $A/.DirIcon
+cp src/assets/icon.png $A/.DirIcon
 cat > $A/AppRun <<R
 #!/bin/sh
 export APPDIR="\$(dirname "\$(readlink -f "\$0")")"

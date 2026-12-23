@@ -9,7 +9,7 @@ function Menu.new()
   local N = 100
   local m = {}
   setmetatable(m,Menu)
-  m.logo = love.graphics.newImage("logo_nobg.png")
+  m.logo = love.graphics.newImage("assets/logo_nobg.png")
   m.selected = 1
   m.items = {'Campaign', 'Skirmish: Planets', 'Skirmish: Solar', 'Difficulty', 'Commands', 'Quit'}
   m.y = 235
@@ -24,7 +24,7 @@ function Menu.new()
     m.r = m.r + p
   end
   m.r = m.r / #m.bodies
-  m.bg =love.graphics.newImage("bg_tail.png")
+  m.bg =love.graphics.newImage("assets/bg_tail.png")
   m.bg:setWrap("repeat", "repeat")
   m.quad = love.graphics.newQuad(-8*screen.w, -8*screen.h, 16*screen.w,16*screen.h, m.bg:getWidth(), m.bg:getHeight())
 

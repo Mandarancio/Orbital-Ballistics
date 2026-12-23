@@ -10,7 +10,7 @@ function Help.new(help)
   m.fw = bigFont:getWidth("< ESC")
   m.x = 20
   m.y = 20
-  m.bg =love.graphics.newImage("bg_tail.png")
+  m.bg =love.graphics.newImage("assets/bg_tail.png")
   m.bg:setWrap("repeat", "repeat")
   m.quad = love.graphics.newQuad(-8*screen.w, -8*screen.h, 16*screen.w,16*screen.h, m.bg:getWidth(), m.bg:getHeight())
 

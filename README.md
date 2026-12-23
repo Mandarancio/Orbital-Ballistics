@@ -1,4 +1,4 @@
-# ![Orbital Ballistics](logo.png)
+# ![Orbital Ballistics](art/logo.png)
 
 
 Your moons are shooting at you... Nukes! Defend yourself and your allied satellites in this planetary shooter!
@@ -9,7 +9,7 @@ Select the planet or the satellite you want to use as launching base, aim and sh
 
 ## Install
 
-With [LÖVE](https://love2d.org) 11.5 installed, run ```love .``` in this folder, or ```make install``` to add the game to the applications menu. ```make love``` packs it in a single ```.love``` file, and ```dist/itch.sh``` builds the Windows and Linux downloads.
+With [LÖVE](https://love2d.org) 11.5 installed, run ```./run.sh``` (or ```love src```), or ```make install``` to add the game to the applications menu. ```make love``` packs it in a single ```.love``` file, and ```dist/itch.sh``` builds the Windows and Linux downloads.
 
 ## Campaign
 
@@ -34,6 +34,13 @@ Each medal brings one tribute, to spend on fourteen technologies in three branch
 Use the mouse to select planets and launch rockets (right click to abort a launch) and the key ```i``` to zoom in and ```o``` to   zoom out. Use ```tab``` to change planet and ```1```-```4``` to select the weapon. Press ```m``` to turn the music on or off, ```s``` for the sound effects. Press ```r``` to toggle the retro CRT shader (pixelation, scanlines, vignette).
 
 When two dead planets touch they merge into a single bigger one, conserving mass and momentum.
+
+## Repository
+
+- ```src```: the game, with its images and font in ```src/assets```
+- ```art```: drawings from which the images are made
+- ```dist```: desktop file, store description, icon and scripts for the packages
+- ```run.sh```: starts the game from the sources
 
 ## License
 
