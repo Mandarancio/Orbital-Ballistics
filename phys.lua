@@ -16,6 +16,8 @@ function Phys.n(G)
   setmetatable(p,Phys)
   p.G = G
   p.bodies = {}
+  -- temporary gravity wells: they pull rockets and debris only
+  p.wells = {}
   return p
 end
 
@@ -32,13 +34,37 @@ function Phys:orbit_speed(mass,r)
   return sp
 end
 
+function Phys:add_well(pos)
+  self.wells[#self.wells+1] = {position=1*pos, mass=2600, reach=120, t=0, life=12}
+  grid.ripple(pos, 60)
+end
+
+local well_soft = 400
+local function well_pull(self, w, x, y)
+  local dx, dy = w.position.x-x, w.position.y-y
+  local d2 = dx*dx+dy*dy+well_soft
+  local k = self.G*w.mass/(d2*math.sqrt(d2))
+  return dx*k, dy*k
+end
+
+function Phys:update_wells(dt)
+  for i=#self.wells,1,-1 do
+    local w = self.wells[i]
+    w.t = w.t+dt
+    if w.t >= w.life then
+      grid.ripple(w.position, 40)
+      table.remove(self.wells, i)
+    end
+  end
+end
+
 function Phys:update(dt)
+  self:update_wells(dt)
 
   local to_remove={}
   local to_add ={}
   for i = 1,#self.bodies do
     local b1 = self.bodies[i]
-    local old_speed= 1*b1.speed
     local accelleration = Vec2D.null()
     if b1.to_remove then
       to_remove[#to_remove+1] = b1
@@ -71,9 +97,21 @@ function Phys:update(dt)
     -- update position
     -- p = p+s*dt
     -- b1.lasts:add(b1.position)
+    local b1type = getmetatable(b1)
+    if b1type == Rocket or b1type == Debris then
+      for _,w in ipairs(self.wells) do
+        local ax, ay = well_pull(self, w, b1.position.x, b1.position.y)
+        accelleration = accelleration + Vec2D.n(ax, ay)
+        if b1type == Rocket and (b1.position-w.position):mod2() < 80 then
+          b1.to_remove = true
+        end
+      end
+      accelleration = accelleration*(b1.gravity or 1)
+    end
     b1:itinerary(b1.position, dt)
     b1.speed= b1.speed + (accelleration)*dt
-    b1.position = b1.position + (b1.speed+old_speed)*dt/2
+    -- using the new speed only keeps orbits from slowly growing
+    b1.position = b1.position + b1.speed*dt
   end
   for i=1,#to_remove do
     local toi = find(self.bodies,to_remove[i])
@@ -93,73 +131,15 @@ function Phys:update(dt)
   end
 end
 
-function Phys:preview(obj, orig)
-  local itinerary = {}
-  itinerary[1]=obj.position.x-orig.position.x
-  itinerary[2]=obj.position.y- orig.position.y
-
-  local simple_objects = {}
-  simple_objects[1] = {mass= orig.mass, position = 1*orig.position, speed = 1*orig.speed}
-  for _,o in pairs(self.bodies) do
-    if o~= orig and o.mass > 1 then
-      simple_objects[#simple_objects+1]={mass = o.mass, position = 1*o.position, speed = 1*o.speed}
-    end
-  end
-
-  local dt = 0.05
-  for t=1,60 do
-    local t_speed = 1*obj.speed
-    local t_acc = Vec2D.null()
-
-    -- for i=1,#simple_objects do
-    --   local a= simple_objects[i]
-    --   local old_speed = 1*a.speed
-    --   local acc = Vec2D.null()
-    --   for j=1,#simple_objects do
-    --     if j~=i then
-    --       local b = simple_objects[j]
-    --       local v = b.position-a.position
-    --       local d = v:mod()
-    --       local f = self:gforce(a,b)
-    --       local m_a1 = f/a.mass
-    --       local a1 = m_a1*v/d
-    --       acc = acc + a1
-    --     end
-    --   end
-    --   a.speed= a.speed + (acc)*dt
-    --   a.position = a.position + (a.speed+old_speed)*dt/2
-    -- end
-
-    for i=1,#simple_objects do
-      local b = simple_objects[i]
-      local v = obj.position-b.position
-      local d = v:mod()
-      local f = self:gforce(obj,b)
-      local m_a1 = f/obj.mass
-      local a1 = -m_a1*v/d
-      t_acc = t_acc + a1
-    end
-    if t_acc:mod() > 1e4 then
-      return itinerary
-    end
-    obj.speed = obj.speed+(t_acc)*dt
-    obj.position = obj.position + (obj.speed+t_speed)*dt/2
-
-    itinerary[#itinerary+1]=  obj.position.x - orig.position.x
-    itinerary[#itinerary+1]=  obj.position.y - orig.position.y --obj.position.y- simple_objects[1].position.y
-
-  end
-  return itinerary
-end
-
 -- future positions of the heavy bodies, used by the AI to test its shots
-function Phys:forecast(time, dt)
+-- target: optional light object (an asteroid) to follow as well
+function Phys:forecast(time, dt, target)
   local f = {dt=dt, steps=math.ceil(time/dt), obj={}, x={}, y={}, m={}, r={}}
   local vx, vy = {}, {}
   for _,o in ipairs(self.bodies) do
-    if o.mass > 1 and not o.to_remove then
+    if (o.mass > 1 or o == target) and not o.to_remove then
       local n = #f.obj+1
-      f.obj[n], f.m[n], f.r[n] = o, o.mass, o.radius
+      f.obj[n], f.m[n], f.r[n] = o, o.mass, math.max(o.radius, o.hit_radius or 0)
       f.x[n], f.y[n] = {o.position.x}, {o.position.y}
       vx[n], vy[n] = o.speed.x, o.speed.y
     end
@@ -187,32 +167,77 @@ function Phys:forecast(time, dt)
   return f
 end
 
+-- gravity of the forecast bodies and of the wells at step s
+local function pull(self, f, s, x, y)
+  local ax, ay = 0, 0
+  for i=1,#f.obj do
+    local dx, dy = f.x[i][s]-x, f.y[i][s]-y
+    local d2 = dx*dx+dy*dy+1
+    local k = self.G*f.m[i]/(d2*math.sqrt(d2))
+    ax, ay = ax+k*dx, ay+k*dy
+  end
+  for _,w in ipairs(self.wells) do
+    if w.t+s*f.dt < w.life then
+      local wx, wy = well_pull(self, w, x, y)
+      ax, ay = ax+wx, ay+wy
+    end
+  end
+  return ax, ay
+end
+
 -- closest approach of a shot to the target's surface; 0 is a hit. Shots that
--- run into something else are penalized.
-function Phys:try_shot(f, x, y, vx, vy, target)
+-- run into something else are penalized. g scales gravity. With ox, oy the
+-- aim is at that offset from the target (a decoy) instead.
+function Phys:try_shot(f, x, y, vx, vy, target, g, ox, oy)
   local best = math.huge
   local dt, n = f.dt, #f.obj
+  g = g or 1
   for s=1,f.steps do
-    local ax, ay = 0, 0
     for i=1,n do
       local dx, dy = f.x[i][s]-x, f.y[i][s]-y
-      local d2 = dx*dx+dy*dy
-      local d = math.sqrt(d2)
+      local d = math.sqrt(dx*dx+dy*dy)
       if f.obj[i] == target then
-        if d <= f.r[i] then
+        if ox then
+          d = math.sqrt((dx+ox)^2+(dy+oy)^2)
+          if d < 12 then
+            return 0
+          end
+          best = math.min(best, d-12)
+        elseif d <= f.r[i] then
           return 0
+        else
+          best = math.min(best, d-f.r[i])
         end
-        best = math.min(best, d-f.r[i])
       elseif d <= f.r[i] then
         return best+200
       end
-      local k = self.G*f.m[i]/(d2*d)
-      ax, ay = ax+k*dx, ay+k*dy
     end
-    vx, vy = vx+ax*dt, vy+ay*dt
+    local ax, ay = pull(self, f, s, x, y)
+    vx, vy = vx+ax*dt*g, vy+ay*dt*g
     x, y = x+vx*dt, y+vy*dt
   end
   return best
+end
+
+-- path of a shot as a flat list of points, up to the first body it meets;
+-- returns that body and its position at that moment too
+function Phys:trace(f, x, y, vx, vy, g)
+  local points = {x, y}
+  local dt = f.dt
+  for s=1,f.steps do
+    for i=1,#f.obj do
+      local dx, dy = f.x[i][s]-x, f.y[i][s]-y
+      if dx*dx+dy*dy <= f.r[i]^2 then
+        return points, f.obj[i], f.x[i][s], f.y[i][s]
+      end
+    end
+    local ax, ay = pull(self, f, s, x, y)
+    vx, vy = vx+ax*dt*g, vy+ay*dt*g
+    x, y = x+vx*dt, y+vy*dt
+    points[#points+1] = x
+    points[#points+1] = y
+  end
+  return points
 end
 
 function Phys:collision_manager(a,b,d, to_remove, to_add)
@@ -226,15 +251,20 @@ function Phys:collision_manager(a,b,d, to_remove, to_add)
     if a.owner == b.owner then
       return
     end
-    if (a.position-b.position):mod2()<25 then
-      a.to_remove = true
-      b.to_remove = true
-      to_remove[#to_remove+1] = a
-      to_remove[#to_remove+1] = b
+    if d < 5+a.hit_radius+b.hit_radius then
+      -- the tougher one goes on
+      local m = math.min(a.armor, b.armor)
+      a:struck(m, b)
+      b:struck(m, a)
     end
     return
   end
   if (d<a.radius+b.radius) then
+    -- guided weapons know their own planets and fly past them
+    if atype == Rocket and a.weapon.turn and b.player and b.player == a.owner or
+       btype == Rocket and b.weapon.turn and a.player and a.player == b.owner then
+      return
+    end
     if btype == Rocket  and atype == Body then
       local l_to_add = a:impact(b)
       b:target(a)
@@ -287,6 +317,7 @@ function Phys:collision_manager(a,b,d, to_remove, to_add)
       end
       keep.radius = new_radius
       keep.s_radius = new_radius^2
+      keep.solid = keep.solid or gone.solid
       gone.to_remove = true
       to_remove[#to_remove+1] = gone
       local mid = (a.position+b.position)*0.5

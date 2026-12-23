@@ -10,18 +10,16 @@ download the repo zip it and rename it in ```FILE_NAME.love``` finally run it wi
 
 ## Campaign
 
-Eight missions, unlocked one after the other, each with its own goal. Every victory is rated on combat, accuracy and the health of your planets, for one to three medals. Progress is saved automatically. The two skirmish modes are quick random battles.
+You command the outposts of the Earth Empire, which rules the colonies of the solar system and takes nine tenths of all they produce. Colonies that miss their quota are made an example of. Then Earth puts a tax on water, and the colonies start to talk to each other...
 
-Some planets are protected by a swarm of satellites that dive at incoming rockets. They are slowly rebuilt when lost.
+Fourteen missions in three acts, with a decision before the end that leads to two different endings. Every victory is rated on combat, accuracy and the health of your planets, for one to three medals. Progress is saved automatically. The two skirmish modes are quick random battles.
 
-## Weapons
+## Technology
 
-- ```1``` Rocket: costs one rocket. A direct hit gives one back.
-- ```2``` Cluster: costs two, splits in five during the flight. Good against satellites.
-- ```3``` Heavy: costs three, slow, big damage. It takes two satellites to stop it.
+Each medal brings one tribute, to spend on twelve technologies in three branches: ordnance (kinetic slug, guided missile, EMP, nuke), defence (radar, satellite network, laser interceptor, repair crews) and exotic (attack drones, asteroid tug, decoys, gravity well). They can be sold back at full price between missions. Up to four weapons can be taken into a battle.
 
 ## Controls
 
-Use the mouse for select and lunch rockets (right click to abort lunch) and the key ```i``` to zoom in and ```o``` to   zoom out. Use ```tab``` to change planet and ```1```-```3``` to select the weapon. Press ```m``` to turn the music on or off, ```s``` for the sound effects. Press ```r``` to toggle the retro CRT shader (pixelation, scanlines, vignette).
+Use the mouse for select and lunch rockets (right click to abort lunch) and the key ```i``` to zoom in and ```o``` to   zoom out. Use ```tab``` to change planet and ```1```-```4``` to select the weapon. Press ```m``` to turn the music on or off, ```s``` for the sound effects. Press ```r``` to toggle the retro CRT shader (pixelation, scanlines, vignette).
 
 When two dead planets touch they merge into a single bigger one, conserving mass and momentum.

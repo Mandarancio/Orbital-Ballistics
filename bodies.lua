@@ -2,6 +2,7 @@ require("geotest")
 require("fx")
 require("swarm")
 require("audio")
+require("defence")
 
 max_rocket_speed = 300
 -- lifetimes and reloads are in ticks of 1/60 s, advanced by dt
@@ -10,12 +11,25 @@ ticks_per_second = 60
 reload_ticks = 360
 
 -- speed multiplies the launch speed, cost is in rockets, armor is how many
--- satellites it takes to stop it, split is the delay in ticks
+-- satellites it takes to stop it. Optional: gravity (how much it feels, default
+-- 1), turn (homing, radians/s), split (delay in ticks before it is replaced by
+-- count times into, or deploys a gravity well), blast ("nuke" or "emp", with
+-- radius and force), cooldown (seconds), life (ticks), hit_radius, shape
 weapons = {
   standard = {name="Rocket", info="1 rocket", damage=20, speed=1, cost=1, armor=1, size=1},
-  cluster = {name="Cluster", info="2 rockets, splits in 5", damage=20, speed=0.9, cost=2, armor=1, size=1.2, split=50},
+  cluster = {name="Cluster", info="2 rockets, splits in 5", damage=20, speed=0.9, cost=2, armor=1, size=1.2, split=50, into="bomblet", count=5, spread=0.09},
   heavy = {name="Heavy", info="3 rockets, slow, big hit", damage=60, speed=0.7, cost=3, armor=2, size=1.7},
-  bomblet = {name="Bomblet", damage=10, speed=1, cost=0, armor=1, size=0.6}
+  kinetic = {name="Slug", info="1 rocket, very fast, flies straight", damage=16, speed=2, cost=1, armor=1, size=0.8, gravity=0.12, shape="slug"},
+  guided = {name="Guided", info="2 rockets, steers to its target", damage=26, speed=0.8, cost=2, armor=1, size=1.1, gravity=0.35, turn=1.5},
+  emp = {name="EMP", info="2 rockets, disables defences", damage=5, speed=0.9, cost=2, armor=2, size=1.2, blast="emp", radius=120, force=12},
+  nuke = {name="Nuke", info="4 rockets, huge blast, hurts you too", damage=70, speed=0.8, cost=4, armor=2, size=2, blast="nuke", radius=170, force=80},
+  drones = {name="Drones", info="3 rockets, 4 hunting drones", damage=20, speed=0.8, cost=3, armor=1, size=1.4, split=12, into="drone", count=4, spread=0.35},
+  asteroid = {name="Asteroid", info="free every 20 s, hard to stop", damage=35, speed=0.55, cost=0, armor=5, size=1, cooldown=20, hit_radius=9, shape="rock"},
+  well = {name="Well", info="3 rockets, bends every shot nearby", damage=5, speed=0.6, cost=3, armor=2, size=1.2, split=70, deploy=true},
+  -- not launched by players
+  bomblet = {name="Bomblet", damage=10, speed=1, cost=0, armor=1, size=0.6},
+  drone = {name="Drone", damage=9, speed=1, cost=0, armor=1, size=0.6, gravity=0.1, turn=2.6, hunts=true},
+  storm = {name="Asteroid", damage=40, speed=1, cost=0, armor=2, size=1.3, life=6000, hit_radius=13, shape="rock"}
 }
 weapon_order = {"standard", "cluster", "heavy"}
 
@@ -170,29 +184,56 @@ function Body:draw_launch(x,y, scale)
     if m>max_rocket_speed then
       s = s*max_rocket_speed*1.5/m
     end
-    s = s*weapons[self.player.weapon].speed
-    local it = universe:preview({position=Vec2D.n(x0/scale,y0/scale)+self.position,mass=1,speed=s+self.speed},self)
-    -- the preview fades with distance, with a pulse running along it
-    local head = (crt.time*60)%(#it+30)
-    for i=1,#it,4 do
-      local pulse = math.max(0, 1-math.abs(head-i)/14)
-      love.graphics.setColor(0.5+0.5*pulse, 1, 0.5+0.5*pulse, math.max(pulse, 0.7*(1-i/(#it+20))))
-      love.graphics.circle('fill', it[i], it[i+1], (1.6+1.6*pulse)/scale, 8)
-    end
+    self:draw_preview(s, Vec2D.n(x0/scale, y0/scale)+self.position, scale)
     -- love.graphics.points(it)
     -- love.graphics.line(it)
   end
 end
 
+-- predicted path: fades with distance, with a pulse running along it. Radar
+-- looks further and marks the impact.
+function Body:draw_preview(s, pos, scale)
+  local weapon, radar = weapons[self.player.weapon], self.player.radar
+  local time = radar and 8 or 3
+  if weapon.turn or weapon.split then
+    time = 1.2
+  end
+  local v = s*weapon.speed+self.speed
+  local it, hit, hx, hy = universe:trace(universe:forecast(time, 0.05), pos.x, pos.y, v.x, v.y, weapon.gravity or 1)
+  local px, py = self.position.x, self.position.y
+  local head = (crt.time*60)%(#it+30)
+  for i=1,#it,4 do
+    local pulse = math.max(0, 1-math.abs(head-i)/14)
+    love.graphics.setColor(0.5+0.5*pulse, 1, 0.5+0.5*pulse, math.max(pulse, 0.7*(1-i/(#it+20))))
+    love.graphics.circle('fill', it[i]-px, it[i+1]-py, (1.6+1.6*pulse)/scale, 8)
+  end
+  if radar and hit then
+    fx.pen(scale)
+    local x, y, d = it[#it-1]-px, it[#it]-py, 6/scale
+    love.graphics.setColor(1, 1, 0.5, 0.9)
+    love.graphics.line(x-d, y-d, x+d, y+d)
+    love.graphics.line(x-d, y+d, x+d, y-d)
+    love.graphics.setColor(1, 1, 0.5, 0.35)
+    love.graphics.circle('line', hx-px, hy-py, hit.radius, 20)
+  end
+end
+
+function Body:can_launch(weapon)
+  local w = weapons[weapon]
+  return self.points > 0 and self.rockets >= w.cost and (self.player.cool[weapon] or 0) <= 0
+end
+
 function Body:launch(x,y,weapon)
-  weapon = weapons[weapon or "standard"]
-  if self.rockets < weapon.cost then
+  local name = weapon or "standard"
+  weapon = weapons[name]
+  if not self:can_launch(name) then
     return nil
   end
   local d = x*x+y*y
   if d > self.s_radius then
     self.rockets= self.rockets-weapon.cost
     self.player.shots = self.player.shots+1
+    self.player.cool[name] = weapon.cooldown
     local a = math.atan2(y, x)
     local x0 = (self.radius+5)*math.cos(a)
     local y0 = (self.radius+5)*math.sin(a)
@@ -203,7 +244,7 @@ function Body:launch(x,y,weapon)
     end
     local pos = Vec2D.n(x0,y0)+self.position
     fx.launch_flash(pos, self.speed, a, self.color)
-    audio.play_at(weapon == weapons.heavy and "launch_heavy" or "launch", pos)
+    audio.play_at(weapon.size > 1.5 and "launch_heavy" or weapon.shape == "slug" and "slug" or "launch", pos)
     return Rocket.n(pos, s*weapon.speed+self.speed, self, self.color, weapon)
   end
   return nil
@@ -226,6 +267,7 @@ function Body:draw(scale)
   if self.swarm then
     self.swarm:draw(scale)
   end
+  Defence.draw(self, scale)
   if self.vip then
     local d = math.max(self.radius, 10/scale)*1.9 + 2*math.sin(fx.time*5)/scale
     fx.pen(scale)
@@ -275,6 +317,18 @@ function Body:contains(pos)
   return false
 end
 
+function Body:hurt(damage)
+  local before = self.points
+  self.points = math.max(0, self.points-damage/self.armor)
+  -- one of the player's planets is about to fall
+  if before > 40 and self.points <= 40 and self.points > 0 and getmetatable(self.player) == Player then
+    audio.ui("alarm")
+  end
+  if self.points <= 0 then
+    self.to_remove = true
+  end
+end
+
 function Body:impact(obj)
   local pos = obj.position
   local speed = obj.speed
@@ -313,13 +367,8 @@ function Body:impact(obj)
     end
   end
   if type == Rocket then
-    local before = self.points
-    self.points = self.points - obj.weapon.damage/self.armor
+    self:hurt(obj.weapon.damage)
     audio.play_at("hit", pos)
-    -- one of the player's planets is about to fall
-    if before > 40 and self.points <= 40 and self.points > 0 and getmetatable(self.player) == Player then
-      audio.ui("alarm")
-    end
     self.hit_time = fx.time
     fx.burst(pos, self.speed, self.color, 8, 30)
   elseif type == Body or type==DeadPlanet then
@@ -362,6 +411,9 @@ function Body:remove()
   end
   local dead = DeadPlanet.n(self.position,self.speed,self.mass,self.radius,self.poly)
   dead.look = self.look
+  -- the wreck of a central planet can't be shot away: its gravity holds the
+  -- others in orbit
+  dead.solid = self.mass > 1000
   return {dead}
 end
 
@@ -390,8 +442,20 @@ function Rocket.n(position, speed, origin, color, weapon, shot)
   r.__itinerary={position}
   r.to_remove = false
   r.poly = {-4,2, 2,2,4,0,2,-2,-4,-2}
+  r.gravity = r.weapon.gravity
+  r.hit_radius = r.weapon.hit_radius or 0
+  if r.weapon.shape == "rock" then
+    r.poly = {}
+    for i=1,9 do
+      local d = r.hit_radius*(0.8+0.4*love.math.random())
+      r.poly[i*2-1] = d*math.cos(i*2*math.pi/9)
+      r.poly[i*2] = d*math.sin(i*2*math.pi/9)
+    end
+  elseif r.weapon.shape == "slug" then
+    r.poly = {-9,0.7, 5,0.7, 5,-0.7, -9,-0.7}
+  end
   r.life = 0
-  r.max_life = 1000
+  r.max_life = r.weapon.life or 1000
   return r
 end
 
@@ -406,6 +470,10 @@ function Rocket:draw(scale)
     love.graphics.line(it[i].x, it[i].y, to.x, to.y)
   end
 
+  if self.weapon.shape == "rock" then
+    self:draw_rock(scale)
+    return
+  end
   love.graphics.push()
   love.graphics.translate(self.position.x, self.position.y)
   love.graphics.rotate(math.atan2(self.speed.y-self.origin.speed.y, self.speed.x-self.origin.speed.x))
@@ -421,6 +489,71 @@ function Rocket:draw(scale)
   love.graphics.setColor(c.red*0.5+0.5, c.green*0.5+0.5, c.blue*0.5+0.5, 1)
   love.graphics.polygon('line',self.poly)
   love.graphics.pop()
+end
+
+function Rocket:draw_rock(scale)
+  local c, k = self.color, math.max(1, 0.45/scale)
+  love.graphics.push()
+  love.graphics.translate(self.position.x, self.position.y)
+  love.graphics.rotate(self.life*0.02)
+  love.graphics.scale(k, k)
+  fx.pen(scale*k)
+  love.graphics.setColor(c.red*0.15, c.green*0.15, c.blue*0.15, 1)
+  love.graphics.circle('fill', 0, 0, self.hit_radius*0.8, 9)
+  love.graphics.setColor(c.red*0.6+0.3, c.green*0.6+0.3, c.blue*0.6+0.2, 1)
+  love.graphics.polygon('line', self.poly)
+  love.graphics.pop()
+end
+
+-- nearest thing worth chasing, preferring what is straight ahead
+function Rocket:find_goal()
+  local best, score = nil, nil
+  local vx, vy = self.speed.x-self.origin.speed.x, self.speed.y-self.origin.speed.y
+  local vm = math.sqrt(vx*vx+vy*vy)+0.01
+  for _,b in ipairs(universe.bodies) do
+    local kind = getmetatable(b)
+    local enemy = kind == Body and b.player ~= self.owner and b.points > 0 or
+      kind == Rocket and b.owner ~= self.owner and b.hit_radius > 0
+    if enemy and not b.to_remove then
+      local dx, dy = b.position.x-self.position.x, b.position.y-self.position.y
+      local d = math.sqrt(dx*dx+dy*dy)
+      local s = d*(1.6-(dx*vx+dy*vy)/(d*vm))
+      if best == nil or s < score then
+        best, score = b, s
+      end
+    end
+  end
+  return best
+end
+
+function Rocket:steer(dt)
+  if self.goal == nil or self.goal.to_remove or self.goal.points and self.goal.points <= 0 then
+    self.goal = self:find_goal()
+    if self.goal == nil then
+      return
+    end
+  end
+  local g = self.goal
+  local tx, ty = g.position.x, g.position.y
+  -- drones clear the satellites first
+  if self.weapon.hunts and g.swarm and #g.swarm.sats > 0 then
+    local best, bd = nil, nil
+    for _,sat in ipairs(g.swarm.sats) do
+      local d = (tx+sat.x-self.position.x)^2+(ty+sat.y-self.position.y)^2
+      if best == nil or d < bd then
+        best, bd = sat, d
+      end
+    end
+    tx, ty = tx+best.x, ty+best.y
+  end
+  -- turn the speed relative to the target, keeping its magnitude
+  local vx, vy = self.speed.x-g.speed.x, self.speed.y-g.speed.y
+  local da = math.atan2(ty-self.position.y, tx-self.position.x)-math.atan2(vy, vx)
+  da = (da+math.pi)%(2*math.pi)-math.pi
+  local step = self.weapon.turn*dt
+  da = math.max(-step, math.min(step, da))
+  local ca, sa = math.cos(da), math.sin(da)
+  self.speed = Vec2D.n(vx*ca-vy*sa+g.speed.x, vx*sa+vy*ca+g.speed.y)
 end
 
 function Rocket:contains(pos)
@@ -440,6 +573,9 @@ function Rocket:itinerary(old, dt)
   if self.weapon.split and self.life >= self.weapon.split and not self.to_remove then
     self.to_remove = true
     self.splitting = true
+  end
+  if self.weapon.turn then
+    self:steer(dt)
   end
   if (old-self.__itinerary[#self.__itinerary]):mod2() >=100 then
     if #self.__itinerary>self.max_histo then
@@ -477,24 +613,87 @@ function Rocket:intercepted()
   end
 end
 
--- a cluster is replaced by bomblets, through the usual remove() mechanism
+-- ran into an enemy rocket or asteroid
+function Rocket:struck(armor, other)
+  self.armor = self.armor-armor
+  if self.armor <= 0 then
+    self.to_remove = true
+    other:score_hit(self.hit_radius > 0 and 15 or 5)
+  end
+end
+
+-- clusters and drone carriers are replaced by their load, through the usual
+-- remove() mechanism; a well projectile opens its well
 function Rocket:split()
-  local out = {}
+  local out, w = {}, self.weapon
+  audio.play_at(w.deploy and "well" or "split", self.position)
+  fx.burst(self.position, self.speed, self.color, 4, 14)
+  if w.deploy then
+    universe:add_well(self.position)
+    return out
+  end
   local v = self.speed-self.origin.speed
-  for i=-2,2 do
-    local a = i*0.09
+  for i=1,w.count do
+    local a = (i-(w.count+1)/2)*w.spread
     local ca, sa = math.cos(a), math.sin(a)
     local s = Vec2D.n(v.x*ca-v.y*sa, v.x*sa+v.y*ca)+self.origin.speed
-    out[#out+1] = Rocket.n(1*self.position, s, self.origin, self.color, weapons.bomblet, self.shot)
+    out[#out+1] = Rocket.n(1*self.position, s, self.origin, self.color, weapons[w.into], self.shot)
   end
-  fx.burst(self.position, self.speed, self.color, 4, 14)
-  audio.play_at("split", self.position)
   return out
+end
+
+function Rocket:explode()
+  local w = self.weapon
+  local color = w.blast == "emp" and {red=0.4,green=0.8,blue=1} or {red=1,green=0.8,blue=0.4}
+  fx.ring(self.position, self.origin.speed, color, 5, w.radius, 0.7)
+  fx.ring(self.position, self.origin.speed, color, 2, w.radius*0.7, 1)
+  fx.burst(self.position, self.origin.speed, color, 14, w.radius*0.5)
+  grid.ripple(self.position, w.radius*0.7)
+  audio.play_at(w.blast, self.position)
+  if w.blast == "nuke" then
+    fx.quake()
+  end
+  for _,b in ipairs(universe.bodies) do
+    local kind = getmetatable(b)
+    local d = (b.position-self.position):mod()-b.radius
+    if d < w.radius then
+      if kind == Body and b.points > 0 then
+        if w.blast == "emp" then
+          if b.player ~= self.owner then
+            Defence.disable(b, w.force)
+            self:score_hit(5)
+          end
+        else
+          local damage = w.force*(1-math.max(0, d)/w.radius)
+          if b.swarm then
+            b.swarm:destroy()
+          end
+          b:hurt(damage)
+          if b.player ~= self.owner then
+            self:score_hit(math.floor(damage))
+          else
+            self.owner.score = self.owner.score-30
+          end
+        end
+      elseif kind == Rocket and b ~= self and w.blast == "nuke" and not b.to_remove then
+        b.armor = b.armor-4
+        if b.armor <= 0 then
+          b.to_remove = true
+          if b.owner ~= self.owner then
+            self:score_hit(5)
+          end
+        end
+      end
+    end
+  end
 end
 
 function Rocket:remove()
   if self.splitting then
     return self:split()
+  end
+  if self.weapon.blast then
+    self:explode()
   end
   -- print('destroy rocket')
   -- print(self.life)

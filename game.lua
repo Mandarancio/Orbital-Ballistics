@@ -5,6 +5,7 @@ require("vec2d")
 require("fx")
 require("swarm")
 require("grid")
+require("tech")
 
 Game  = {}
 Game.__index = Game
@@ -99,14 +100,23 @@ function Game:mission_system(m)
   local system = {player={}, ai={}, bodies={}, central=nil}
   local colors = {
     player = {red=0.5,green = 1, blue = 0.5, alpha = 1},
-    ai = {red=1, green = 0.5, blue=0.5, alpha =1}
+    ai = m.enemy_color or {red=1, green = 0.5, blue=0.5, alpha =1}
   }
   max_rocket_speed = m.sun and 300 or 150
-  for _,d in ipairs(m.bodies) do
+  local mass = m.bodies[1].mass
+  for i,d in ipairs(m.bodies) do
     local pos, spe = Vec2D.null(), Vec2D.null()
-    if d.orbit then
+    if i <= 2 and m.binary then
+      -- the two centers circle their center of mass, which is the origin
+      local one, two = m.bodies[1], m.bodies[2]
+      local total = one.mass+two.mass
+      local share = (i == 1 and -two.mass or one.mass)/total
+      pos = Vec2D.n(share*m.binary, 0)
+      spe = Vec2D.n(0, share*universe:orbit_speed(total, m.binary))
+      mass = total
+    elseif d.orbit then
       local r, a = d.orbit[1], math.rad(d.orbit[2])
-      local speed = universe:orbit_speed(system.central.mass, r)
+      local speed = universe:orbit_speed(mass, r)
       pos = Vec2D.n(r*math.cos(a), r*math.sin(a))
       spe = Vec2D.n(-speed*math.sin(a), speed*math.cos(a))
     end
@@ -126,7 +136,17 @@ function Game:mission_system(m)
         b.rockets = d.rockets
         b.max_rockets = d.rockets
       end
-      b.reload = not (m.no_reload and d.side == "player")
+      b.reload = not (m.no_reload and d.side == "player" or d.unarmed)
+      if d.unarmed then
+        b.rockets = 0
+      end
+      b.repair = d.repair
+      if d.laser then
+        Defence.add_laser(b, d.laser)
+      end
+      if d.decoys then
+        Defence.add_decoys(b, d.decoys)
+      end
       if d.swarm then
         Swarm.n(b, d.swarm, d.rebuild)
       end
@@ -191,10 +211,18 @@ function Game:init()
   -- skirmish settings
   local ai = {error=0.13, interval={3.5,2}, weapons=weapon_order}
   if self.mission then
-    system = self:mission_system(self.mission)
-    self.player = Player.n(self.player_name, system.player, system.player[1])
-    self.player.weapons = self.mission.weapons
-    self.ai = PlayerAI.n("AI", system.ai, system.ai[1], self.player, self.mission.ai)
+    local m = self.mission
+    system = self:mission_system(m)
+    local first = system.player[1]
+    for _,b in ipairs(system.player) do
+      if first.rockets == 0 then
+        first = b
+      end
+    end
+    self.storm = m.storm and {t=0, sent=0}
+    self.player = Player.n(m.you or "Empire", system.player, first)
+    tech.apply(self.player)
+    self.ai = PlayerAI.n("AI", system.ai, system.ai[1], self.player, m.ai)
     self.scale = self.mission.scale or self.scale
   elseif self.player_center then
     system = self:generate_system(self.n_player, self.n_ai, self.sun)
@@ -272,8 +300,44 @@ function Game:draw()
   for _,body in pairs(universe.bodies) do
     body:draw(self.scale)
   end
+  self:draw_wells()
+  if self.player.radar then
+    self:draw_radar()
+  end
   fx.draw(self.scale)
   love.graphics.pop()
+end
+
+function Game:draw_wells()
+  fx.pen(self.scale)
+  for _,w in ipairs(universe.wells) do
+    local fade = math.min(1, w.t*3, (w.life-w.t))
+    for i=0,3 do
+      local q = 1-(fx.time*0.7+i/4)%1
+      love.graphics.setColor(0.75, 0.5, 1, 0.7*fade*(1-q)+0.1*fade)
+      love.graphics.circle('line', w.position.x, w.position.y, 6+q*w.reach*0.7, 24)
+    end
+  end
+end
+
+-- where the enemy rockets in flight are going
+function Game:draw_radar()
+  local f = nil
+  for _,r in ipairs(universe.bodies) do
+    if getmetatable(r) == Rocket and r.owner ~= self.player and not r.weapon.turn then
+      f = f or universe:forecast(3.5, 0.07)
+      local it, hit = universe:trace(f, r.position.x, r.position.y, r.speed.x, r.speed.y, r.gravity or 1)
+      local danger = hit and hit.player == self.player
+      love.graphics.setColor(1, 0.4, 0.3, danger and 0.9 or 0.35)
+      for i=1,#it,4 do
+        love.graphics.circle('fill', it[i], it[i+1], 1.2/self.scale, 6)
+      end
+      if danger then
+        fx.pen(self.scale)
+        love.graphics.circle('line', it[#it-1], it[#it], (6+2*math.sin(fx.time*10))/self.scale, 10)
+      end
+    end
+  end
 end
 
 function Game:draw_weapons()
@@ -284,8 +348,12 @@ function Game:draw_weapons()
   for i,name in ipairs(self.player.weapons) do
     local w = weapons[name]
     local s = i.." "..w.name
+    local wait = self.player.cool[name] or 0
+    if wait > 0 then
+      s = s.." "..math.ceil(wait)
+    end
     local sw = smallFont:getWidth(s)+16
-    if sel.rockets < w.cost then
+    if not sel:can_launch(name) then
       g.setColor(0.6, 0.25, 0.25, 1)
     elseif name == self.player.weapon then
       g.setColor(0.6, 1, 0.6, 1)
@@ -313,6 +381,9 @@ function Game:draw_objective()
   if m.goal == "survive" then
     local left = math.max(0, math.ceil(m.time-self.time))
     s = string.format("Survive %d:%02d", math.floor(left/60), left%60)
+  elseif self.storm then
+    s = string.format("Earth %d%%   Asteroids %d", self:vip().points, m.storm.count-self.storm.sent+#self:asteroids())
+    self:draw_storm()
   end
   love.graphics.setFont(smallFont)
   love.graphics.setColor(1, 0.85, 0.3, 1)
@@ -330,19 +401,24 @@ function Game:draw_result()
   if self.won then
     local r = self.rating
     g.setColor(0.3,1,0.3,1)
-    center(bigFont, self.mission.name.." - VICTORY", 150)
-    campaign.draw_medals(r.medals, screen.cx-52, 215, 20)
+    center(bigFont, self.mission.name.." - VICTORY", 120)
+    campaign.draw_medals(r.medals, screen.cx-52, 180, 20)
     g.setColor(0.8,0.9,0.8,1)
-    center(smallFont, string.format("Combat   %3d", r.combat), 270)
-    center(smallFont, string.format("Accuracy %3d", r.accuracy), 295)
-    center(smallFont, string.format("Planets  %3d", r.health), 320)
+    center(smallFont, string.format("Combat   %3d", r.combat), 230)
+    center(smallFont, string.format("Accuracy %3d", r.accuracy), 253)
+    center(smallFont, string.format("Planets  %3d", r.health), 276)
     g.setColor(1,0.85,0.3,1)
-    center(bigFont, "Rating "..r.total.." / 300", 355)
+    center(bigFont, "Rating "..r.total.." / 300", 310)
     g.setColor(0.8,0.9,0.8,1)
     if r.medals < 3 then
-      center(smallFont, "Next medal at "..(r.medals == 1 and campaign.silver or campaign.gold), 385)
+      center(smallFont, "Next medal at "..(r.medals == 1 and campaign.silver or campaign.gold), 345)
     end
-    center(smallFont, "ENTER : continue    T : retry", 430)
+    g.setColor(0.6,0.75,0.6,1)
+    for i,line in ipairs(self.mission.after or {}) do
+      center(smallFont, line, 415+(i-1)*21)
+    end
+    g.setColor(0.8,0.9,0.8,1)
+    center(smallFont, "ENTER : continue    T : retry", 505)
   else
     g.setColor(1,0.4,0.4,1)
     center(bigFont, self.mission.name.." - DEFEAT", 220)
@@ -422,10 +498,21 @@ function Game:update(dt)
       if b.swarm then
         b.swarm:update(dt)
       end
+      if getmetatable(b) == Body then
+        Defence.update(b, dt)
+      end
+    end
+    for _,p in ipairs({self.player, self.ai}) do
+      for name,t in pairs(p.cool) do
+        p.cool[name] = math.max(0, t-dt)
+      end
     end
     local m = self.mission
     if m and m.goal == "survive" and self.time > m.time-10 and math.floor(self.time) ~= math.floor(self.time+dt) then
       audio.ui("tick")
+    end
+    if self.storm then
+      self:update_storm(dt)
     end
     self.time = self.time+dt
     self:check_end()
@@ -433,6 +520,64 @@ function Game:update(dt)
     self.over_time = self.over_time+dt
   end
   self:update_camera(dt)
+end
+
+-- asteroids falling on the vip planet, one after the other
+function Game:update_storm(dt)
+  local s, m = self.storm, self.mission.storm
+  s.t = s.t+dt
+  local progress = s.sent/m.count
+  -- the pace grows during the attack
+  if s.sent < m.count and s.t >= m.every*(1.3-0.6*progress) then
+    s.t = 0
+    s.sent = s.sent+1
+    local goal = self:vip()
+    local a = math.random()*2*math.pi
+    local dir = Vec2D.n(math.cos(a), math.sin(a))
+    local pos = goal.position + dir*m.distance
+    local off = a+(math.random()-0.5)*0.12
+    local v = Vec2D.n(-math.cos(off), -math.sin(off))*(m.speed*(0.8+0.5*math.random()))
+    local origin = {speed=Vec2D.null(), player=self.ai, rockets=0, max_rockets=0}
+    universe.bodies[#universe.bodies+1] = Rocket.n(pos, v, origin, {red=1,green=0.6,blue=0.4,alpha=1}, weapons.storm)
+  end
+end
+
+function Game:vip()
+  for _,b in ipairs(self.player.bodies) do
+    if b.vip then
+      return b
+    end
+  end
+end
+
+function Game:asteroids()
+  local list = {}
+  for _,b in ipairs(universe.bodies) do
+    if getmetatable(b) == Rocket and b.weapon == weapons.storm and not b.to_remove then
+      list[#list+1] = b
+    end
+  end
+  return list
+end
+
+-- arrows at the border of the screen for the asteroids out of view
+function Game:draw_storm()
+  local cam = self:camera()
+  love.graphics.setLineWidth(2)
+  for _,b in ipairs(self:asteroids()) do
+    local x, y = (b.position.x-cam.x)*self.scale, (b.position.y-cam.y)*self.scale
+    local mx, my = screen.cx-50, screen.cy-60
+    local k = math.max(math.abs(x)/mx, math.abs(y)/my)
+    if k > 1 then
+      love.graphics.push()
+      love.graphics.translate(screen.cx+x/k, screen.cy+y/k)
+      love.graphics.rotate(math.atan2(y, x))
+      love.graphics.setColor(1, 0.6, 0.4, 0.6+0.4*math.sin(fx.time*8))
+      love.graphics.line(-6, -7, 6, 0, -6, 7)
+      love.graphics.pop()
+    end
+  end
+  love.graphics.setLineWidth(1)
 end
 
 function Game:finish(won)
@@ -443,7 +588,7 @@ function Game:finish(won)
   self.player.launching.status = false
   if self.mission and won then
     self.rating = campaign.rate(self.mission, self.player)
-    campaign.record(campaign.selected, self.rating)
+    campaign.record(self.mission, self.rating)
   end
 end
 
@@ -451,18 +596,16 @@ function Game:check_end()
   local m = self.mission
   if self.player:points()==0 then
     self:finish(false)
-  elseif self.ai:points()==0 then
+  elseif not self.storm and self.ai:points()==0 then
     self:finish(true)
   elseif m then
     if m.goal == "survive" and self.time >= m.time then
       self:finish(true)
-    elseif m.goal == "escort" then
-      for _,b in ipairs(self.player.bodies) do
-        if b.vip and b.points <= 0 then
-          self:finish(false)
-          return
-        end
-      end
+    elseif self:vip() and self:vip().points <= 0 then
+      self:finish(false)
+      return
+    elseif self.storm and self.storm.sent >= m.storm.count and #self:asteroids() == 0 then
+      self:finish(true)
     end
     if m.no_reload and not self.gameover and self:out_of_rockets() then
       self:finish(false)
@@ -472,8 +615,10 @@ end
 
 function Game:out_of_rockets()
   for _,b in ipairs(self.player.bodies) do
-    if b.points > 0 and b.rockets > 0 then
-      return false
+    for _,name in ipairs(self.player.weapons) do
+      if b.points > 0 and b.rockets >= weapons[name].cost then
+        return false
+      end
     end
   end
   for _,b in ipairs(universe.bodies) do
@@ -527,7 +672,7 @@ function Game:mousepressed(x, y, button)
         return
       end
     end
-    if self.player.selected~=nil and self.player.selected.rockets>=weapons[self.player.weapon].cost then
+    if self.player.selected~=nil and self.player.selected:can_launch(self.player.weapon) then
       self.player.launching.status = true
       self.player.launching.mx = x
       self.player.launching.my = y

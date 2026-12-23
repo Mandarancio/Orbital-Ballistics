@@ -121,7 +121,7 @@ end
 function Menu:exec(value)
   audio.ui("select")
   if value == 1 then
-    in_game = status.campaign
+    campaign.enter()
   elseif value == 2 then
     game =  Game.new("Player",2,3,true, false)
     in_game= status.game

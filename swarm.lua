@@ -91,7 +91,7 @@ function Swarm:update(dt)
           local s = self.sats[best]
           busy[s] = true
           move(s, x, y, self.dive_speed*dt)
-          if (s.x-x)^2+(s.y-y)^2 < self.hit_radius^2 then
+          if (s.x-x)^2+(s.y-y)^2 < (self.hit_radius+r.hit_radius*0.6)^2 then
             table.remove(self.sats, best)
             fx.burst(r.position, body.speed, body.color, 5, 18)
             audio.play_at("zap", r.position)

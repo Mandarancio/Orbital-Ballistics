@@ -14,6 +14,7 @@ function Player.n(name, bodies, selected)
   end
   p.score = 0
   p.shots = 0
+  p.cool = {}
   p.hits = 0
   p.weapon = "standard"
   p.weapons = weapon_order
@@ -32,7 +33,7 @@ function Player:points()
   for _,b in pairs(self.bodies) do
     point =point+ b.points*b.value
   end
-  return point/self.tot_value
+  return self.tot_value > 0 and point/self.tot_value or 0
 end
 
 function Player:selectNext()
@@ -68,8 +69,11 @@ function PlayerAI.n(name, bodies, selected, enemy, config)
   end
   p.score = 0
   p.shots = 0
+  p.cool = {}
   p.hits = 0
-  selected.selected = true
+  if selected then
+    selected.selected = true
+  end
   p.t = 0
   p.enemy = enemy
   p.config = config
@@ -87,7 +91,7 @@ function PlayerAI:points()
   for _,b in pairs(self.bodies) do
     point =point+ b.points*b.value
   end
-  return point/self.tot_value
+  return self.tot_value > 0 and point/self.tot_value or 0
 end
 
 function PlayerAI:update(dt)
@@ -124,7 +128,7 @@ function PlayerAI:select_weapon(o, target)
       end
     end
   end
-  if o.rockets < weapons[w].cost then
+  if not o:can_launch(w) then
     w = "standard"
   end
   return w
@@ -136,12 +140,20 @@ function PlayerAI:find_shot(o, target, weapon)
   local dx, dy = target.position.x-o.position.x, target.position.y-o.position.y
   local base = math.atan2(dy, dx)
   local top = max_rocket_speed*weapon.speed
+  -- guided weapons find their way
+  if weapon.turn or weapon.into == "drone" then
+    return Vec2D.n(math.cos(base), math.sin(base))*(0.95*max_rocket_speed)
+  end
   local time = math.min(15, 2.5*math.sqrt(dx*dx+dy*dy)/top+1.5)
-  local f = universe:forecast(time, 0.05)
+  local f = universe:forecast(time, 0.05, target)
+  local ox, oy
+  if target.decoys and math.random() < 0.45 then
+    ox, oy = Defence.pick_decoy(target)
+  end
   local function try(a, p)
     local ca, sa = math.cos(a), math.sin(a)
     return universe:try_shot(f, o.position.x+(o.radius+5)*ca, o.position.y+(o.radius+5)*sa,
-      o.speed.x+p*top*ca, o.speed.y+p*top*sa, target)
+      o.speed.x+p*top*ca, o.speed.y+p*top*sa, target, weapon.gravity, ox, oy)
   end
   local best, ba, bp = math.huge, base, 1
   for i=0,16 do

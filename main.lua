@@ -20,6 +20,7 @@ screen ={
 status = enum({"menu", "game", "help", "campaign"})
 bigFont = love.graphics.newFont("whitrabt.ttf",18)
 smallFont = love.graphics.newFont("whitrabt.ttf",16)
+smallFont:setLineHeight(1.3)
 game = nil
 help = nil
 menu = nil
@@ -52,7 +53,7 @@ function love.load()
   menu = Menu.new()
   campaign.load()
   audio.init()
-  help = Help.new({{"ESC", "Pause game"}, {"TAB","Change planet"}, {"I", "Zoom In"}, {"O", "Zoom Out"}, {"1-3", "Select weapon"}, {"R", "Toggle retro shader"}, {"M/S", "Toggle music / sounds"}})
+  help = Help.new({{"ESC", "Pause game"}, {"TAB","Change planet"}, {"I", "Zoom In"}, {"O", "Zoom Out"}, {"1-4", "Select weapon"}, {"R", "Toggle retro shader"}, {"M/S", "Toggle music / sounds"}})
 --  game = Game.new("Player",2,3,true)
 end
 
@@ -96,6 +97,8 @@ function love.update(dt)
     game:update(dt)
   elseif in_game == status.menu then
     menu:update(dt)
+  elseif in_game == status.campaign then
+    campaign:update(dt)
   end
 end
 
