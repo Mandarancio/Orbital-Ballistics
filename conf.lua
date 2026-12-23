@@ -1,5 +1,5 @@
 function love.conf(t)
-  t.identity = "planetary-ballistics"
+  t.identity = "orbital-ballistics"
   t.version = "11.5"
   t.window.title = "Orbital Ballistics"
   t.window.icon = "icon.png"

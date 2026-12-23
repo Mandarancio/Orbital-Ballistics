@@ -410,7 +410,7 @@ end
 
 -- the save file has one fact per line, a keyword followed by its values
 function campaign.load()
-  love.filesystem.setIdentity("planetary-ballistics")
+  love.filesystem.setIdentity("orbital-ballistics")
   campaign.progress, campaign.seen, campaign.path = {}, {}, nil
   tech.owned, tech.loadout = {}, {"standard"}
   local known, techs = {}, {}

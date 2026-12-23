@@ -51,7 +51,7 @@ function love.load()
   screen.cx = screen.w/2
   screen.cy = screen.h/2
   menu = Menu.new()
-  love.filesystem.setIdentity("planetary-ballistics")
+  love.filesystem.setIdentity("orbital-ballistics")
   difficulty.load()
   campaign.load()
   audio.init()
