@@ -8,7 +8,7 @@ LÖVE2D game ("Orbital Ballistics", formerly "Planetary Ballistics"): a planetar
 love .          # run from repo root (LÖVE 11.5 is installed at /usr/bin/love)
 ```
 
-There is no test/lint tooling. `make install` (PREFIX, DESTDIR) installs the game with its desktop file, metainfo and icon from `dist/`; `make love` packs the `.love`; `dist/itch.sh` builds the Windows and Linux downloads in `build/`. A new asset must be added to both lists in the `Makefile`. For a release, add a `<release>` to `dist/*.metainfo.xml` and tag `vX.Y.Z` (screenshot URLs there point to the tag). `icon.png` is rendered from `dist/*.svg`.
+There is no test/lint tooling. `make install` (PREFIX, DESTDIR) installs the game with its desktop file, metainfo and icon from `dist/`; `make love` packs the `.love`; `dist/itch.sh` builds the Windows and Linux downloads in `build/`, as archives and as single executables (an AppImage; for Windows `dist/windows.c`, which unpacks LÖVE and the game from its resources to a temporary folder and deletes it at the end). A new asset must be added to both lists in the `Makefile`. For a release, add a `<release>` to `dist/*.metainfo.xml` and tag `vX.Y.Z` (screenshot URLs there point to the tag). `icon.png` is rendered from `dist/*.svg`.
 
 The Flathub manifest lives in Flathub's own repository, and Flathub forbids AI-generated or AI-assisted content in manifests and submission pull requests: don't write them.
 

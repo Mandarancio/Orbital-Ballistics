@@ -12,6 +12,6 @@ Fire rockets around planets, moons and suns: gravity bends every shot. The game 
 
 **Controls:** drag with the mouse from your planet to aim and release to fire, TAB changes planet, 1-4 weapon, I/O zoom, R retro screen, M/S music and sounds, ESC pause.
 
-**Downloads:** on Windows unzip and start OrbitalBallistics.exe; on Linux unpack and start OrbitalBallistics; on other systems open the .love file with LÖVE 11.5 (love2d.org).
+**Downloads:** on Windows start OrbitalBallistics.exe; on Linux make OrbitalBallistics-x86_64.AppImage executable and start it; on other systems open the .love file with LÖVE 11.5 (love2d.org).
 
 Free software (GPL-3.0): https://github.com/Mandarancio/Orbital-Ballistics
