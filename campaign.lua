@@ -392,6 +392,9 @@ end
 
 function campaign.unlocked(i)
   local list = campaign.list()
+  if list[i] == nil then
+    return false
+  end
   return i == 1 or campaign.progress[list[i].id] ~= nil or campaign.progress[list[i-1].id] ~= nil and (i <= #campaign.missions or campaign.path ~= nil)
 end
 
