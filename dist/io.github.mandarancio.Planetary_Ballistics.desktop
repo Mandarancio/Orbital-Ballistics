@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Orbital Ballistics
+GenericName=Space Artillery Game
+Comment=Duel with rockets and gravity
+Exec=planetary-ballistics
+Icon=io.github.mandarancio.Planetary_Ballistics
+Terminal=false
+Categories=Game;StrategyGame;
+Keywords=space;planets;gravity;artillery;retro;
+StartupWMClass=io.github.mandarancio.Planetary_Ballistics

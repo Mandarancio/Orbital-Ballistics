@@ -1,12 +1,15 @@
-# ![Planetary Ballistic](logo.png)
+# ![Orbital Ballistics](logo.png)
 
 
-Your moons are shotting at you... Nukes! Defend yourself and your allied satellites in this planetary shooter!
+Your moons are shooting at you... Nukes! Defend yourself and your allied satellites in this planetary shooter!
 
-Select the plaent or the satellite you wanna use as lunching base, aim and shoot in this very intuitive game.
+Select the planet or the satellite you want to use as launching base, aim and shoot in this very intuitive game.
+
+![A battle](dist/screenshots/battle.png)
 
 ## Install
-download the repo zip it and rename it in ```FILE_NAME.love``` finally run it with **love2d** game engine.
+
+With [LÖVE](https://love2d.org) 11.5 installed, run ```love .``` in this folder, or ```make install``` to add the game to the applications menu. ```make love``` packs it in a single ```.love``` file, and ```dist/itch.sh``` builds the Windows and Linux downloads.
 
 ## Campaign
 
@@ -28,6 +31,10 @@ Each medal brings one tribute, to spend on fourteen technologies in three branch
 
 ## Controls
 
-Use the mouse for select and lunch rockets (right click to abort lunch) and the key ```i``` to zoom in and ```o``` to   zoom out. Use ```tab``` to change planet and ```1```-```4``` to select the weapon. Press ```m``` to turn the music on or off, ```s``` for the sound effects. Press ```r``` to toggle the retro CRT shader (pixelation, scanlines, vignette).
+Use the mouse to select planets and launch rockets (right click to abort a launch) and the key ```i``` to zoom in and ```o``` to   zoom out. Use ```tab``` to change planet and ```1```-```4``` to select the weapon. Press ```m``` to turn the music on or off, ```s``` for the sound effects. Press ```r``` to toggle the retro CRT shader (pixelation, scanlines, vignette).
 
 When two dead planets touch they merge into a single bigger one, conserving mass and momentum.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE). The White Rabbit font is by Matthew Welch, see [its license](dist/LICENSE.whitrabt.txt).
