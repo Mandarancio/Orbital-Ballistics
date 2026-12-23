@@ -329,30 +329,17 @@ end
 -- where the enemy rockets in flight are going
 function Game:draw_radar()
   local f = nil
-  if signal.speed then
-    -- computed present position of the enemy planets
-    fx.pen(self.scale)
-    for _,b in ipairs(self.ai.bodies) do
-      if not signal.confirmed(b) then
-        local x, y, r, a = b.position.x, b.position.y, math.max(b.radius, 6/self.scale), fx.time
-        love.graphics.setColor(1, 1, 0.5, 0.8)
-        for i=0,3 do
-          love.graphics.arc('line', 'open', x, y, r, a+i*math.pi/2, a+i*math.pi/2+0.8, 6)
-        end
-        love.graphics.setColor(1, 1, 0.5, 0.25)
-        local from = signal.position(b)
-        love.graphics.line(from.x, from.y, x, y)
-      end
-    end
-  end
   for _,r in ipairs(universe.bodies) do
     if getmetatable(r) == Rocket and r.owner ~= self.player and not r.weapon.turn then
       f = f or universe:forecast(3.5, 0.07)
       local it, hit = universe:trace(f, r.position.x, r.position.y, r.speed.x, r.speed.y, r.gravity or 1)
       local danger = hit and hit.player == self.player
-      love.graphics.setColor(1, 0.4, 0.3, danger and 0.9 or 0.35)
-      for i=1,#it,4 do
-        love.graphics.circle('fill', it[i], it[i+1], 1.2/self.scale, 6)
+      -- with delayed signals the harmless ones would only be confusing
+      if danger or not signal.speed then
+        love.graphics.setColor(1, 0.4, 0.3, danger and 0.9 or 0.35)
+        for i=1,#it,4 do
+          love.graphics.circle('fill', it[i], it[i+1], 1.2/self.scale, 6)
+        end
       end
       if danger then
         fx.pen(self.scale)

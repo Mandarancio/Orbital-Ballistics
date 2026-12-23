@@ -16,7 +16,7 @@ tech.branches = {
     {id="guided", name="Guided missile", weapon="guided", text="Steers to the nearest target ahead. It may still crash into what is in between."},
     {id="emp", name="EMP warhead", weapon="emp", text="Burns every enemy satellite nearby and blinds lasers for 12 seconds."},
     {id="nuke", name="Nuclear warhead", weapon="nuke", text="Devastates everything in a wide radius. Everything includes you."}},
-  {name="DEFENCE", {id="radar", name="Radar", text="The aiming preview reaches much further and marks the impact. Shows where enemy shots will land.",
+  {name="DEFENCE", {id="radar", name="Radar", text="While aiming, a ring shows where the target will be when your shot gets there: it lights up on a hit. Warns of incoming shots.",
       apply=function(b) b.player.radar = true end},
     {id="network", name="Satellite network", text="Three more satellites around every planet, rebuilt twice as fast.",
       apply=function(b) local s = b.swarm; Swarm.n(b, (s and s.max or 0)+3, (s and s.rebuild or 22)/2) end},

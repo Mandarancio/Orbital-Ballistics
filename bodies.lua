@@ -190,6 +190,51 @@ function Body:draw_launch(x,y, scale)
   end
 end
 
+-- radar: where the enemy planet closest to the path will be when the shot gets
+-- there. The ring is the only thing to aim at: it lights up when the shot hits
+function Body:draw_lead(f, it, hit, scale)
+  local best, goal, x, y = (200/scale)^2, nil, 0, 0
+  for i,o in ipairs(f.obj) do
+    if getmetatable(o) == Body and o.player and o.player ~= self.player and (o == hit or not (hit and hit.player and hit.player ~= self.player)) then
+      for s=1,#it/2 do
+        local dx, dy = f.x[i][s]-it[2*s-1], f.y[i][s]-it[2*s]
+        local d = dx*dx+dy*dy
+        if d < best then
+          best, goal, x, y = d, o, f.x[i][s], f.y[i][s]
+        end
+      end
+    end
+  end
+  if goal == nil then
+    return
+  end
+  local px, py = self.position.x, self.position.y
+  local lock = goal == hit
+  local r = math.max(goal.radius, 6/scale)
+  local from, c = signal.position(goal), goal.color
+  local dx, dy = x-from.x, y-from.y
+  local d = math.sqrt(dx*dx+dy*dy)
+  if d > 2*r then
+    -- from the planet as it is seen to the ring
+    love.graphics.setColor(c.red, c.green, c.blue, 0.5)
+    dx, dy = dx*r/d, dy*r/d
+    fx.dashed(from.x+dx-px, from.y+dy-py, x-dx-px, y-dy-py, 5/scale, 0)
+  end
+  if lock then
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.circle('line', x-px, y-py, r+(4+2*math.sin(crt.time*12))/scale, 20)
+    love.graphics.setColor(c.red, c.green, c.blue, 0.45)
+    love.graphics.circle('fill', x-px, y-py, r, 20)
+  else
+    -- broken, not to look like one more planet
+    love.graphics.setColor(c.red, c.green, c.blue, 0.9)
+    for i=0,2 do
+      local a = crt.time*1.5+i*math.pi*2/3
+      love.graphics.arc('line', 'open', x-px, y-py, r+3/scale, a, a+1.2, 6)
+    end
+  end
+end
+
 -- predicted path: fades with distance, with a pulse running along it. Radar
 -- looks further and marks the impact.
 function Body:draw_preview(s, pos, scale)
@@ -201,7 +246,8 @@ function Body:draw_preview(s, pos, scale)
   local v = self:muzzle_speed(s, weapon)+self.speed
   -- with delayed signals only radar knows where the enemy is right now
   local blind = signal.speed and not radar and self.player or nil
-  local it, hit, hx, hy = universe:trace(universe:forecast(time, 0.05), pos.x, pos.y, v.x, v.y, weapon.gravity or 1, blind)
+  local f = universe:forecast(time, 0.05)
+  local it, hit, hx, hy = universe:trace(f, pos.x, pos.y, v.x, v.y, weapon.gravity or 1, blind)
   local px, py = self.position.x, self.position.y
   local head = (crt.time*60)%(#it+30)
   for i=1,#it,4 do
@@ -209,14 +255,19 @@ function Body:draw_preview(s, pos, scale)
     love.graphics.setColor(0.5+0.5*pulse, 1, 0.5+0.5*pulse, math.max(pulse, 0.7*(1-i/(#it+20))))
     love.graphics.circle('fill', it[i]-px, it[i+1]-py, (1.6+1.6*pulse)/scale, 8)
   end
-  if radar and hit then
-    fx.pen(scale)
+  if not radar then
+    return
+  end
+  fx.pen(scale)
+  if not weapon.turn then
+    self:draw_lead(f, it, hit, scale)
+  end
+  if hit and not (hit.player and hit.player ~= self.player) then
+    -- something is in the way
     local x, y, d = it[#it-1]-px, it[#it]-py, 6/scale
     love.graphics.setColor(1, 1, 0.5, 0.9)
     love.graphics.line(x-d, y-d, x+d, y+d)
     love.graphics.line(x-d, y+d, x+d, y-d)
-    love.graphics.setColor(1, 1, 0.5, 0.35)
-    love.graphics.circle('line', hx-px, hy-py, hit.radius, 20)
   end
 end
 
