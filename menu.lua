@@ -78,11 +78,12 @@ function Menu:draw()
   --   love.graphics.points(b[1].x, b[1].y)
   -- end
   love.graphics.pop()
-  love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(self.logo,0,0)
 end
 
 function Menu:draw_text()
+  -- here and not in draw: the pixelation would make it hard to read
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(self.logo,0,0)
   love.graphics.setColor(0, 1, 0, 1)
   love.graphics.setFont(bigFont)
   local fh = bigFont:getHeight()
