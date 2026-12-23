@@ -1,5 +1,0 @@
-#!/bin/sh
-# the window class lets the desktop match the window with its icon
-export SDL_VIDEO_X11_WMCLASS=io.github.mandarancio.Planetary_Ballistics
-export SDL_VIDEO_WAYLAND_WMCLASS=io.github.mandarancio.Planetary_Ballistics
-exec love "@DATADIR@" "$@"

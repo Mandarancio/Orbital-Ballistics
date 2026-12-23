@@ -14,4 +14,4 @@ Fire rockets around planets, moons and suns: gravity bends every shot. The game 
 
 **Downloads:** on Windows unzip and start OrbitalBallistics.exe; on Linux unpack and start OrbitalBallistics; on other systems open the .love file with LÖVE 11.5 (love2d.org).
 
-Free software (GPL-3.0): https://github.com/Mandarancio/Planetary-Ballistics
+Free software (GPL-3.0): https://github.com/Mandarancio/Orbital-Ballistics

@@ -14,12 +14,12 @@ fetch love-$LOVE-win64.zip
 fetch love-$LOVE-x86_64.AppImage
 
 rm -rf build/$NAME-windows build/$NAME-linux build/*.zip build/*.tar.gz build/tmp
-cp planetary-ballistics.love build/$NAME.love
+cp orbital-ballistics.love build/$NAME.love
 
 mkdir -p build/tmp build/$NAME-windows
 unzip -q build/cache/love-$LOVE-win64.zip -d build/tmp
 W=build/tmp/love-$LOVE-win64
-cat $W/love.exe planetary-ballistics.love > build/$NAME-windows/OrbitalBallistics.exe
+cat $W/love.exe orbital-ballistics.love > build/$NAME-windows/OrbitalBallistics.exe
 cp $W/*.dll build/$NAME-windows
 cp $W/license.txt build/$NAME-windows/LICENSE.love.txt
 cp LICENSE dist/LICENSE.whitrabt.txt build/$NAME-windows
@@ -28,7 +28,7 @@ cp LICENSE dist/LICENSE.whitrabt.txt build/$NAME-windows
 chmod +x build/cache/love-$LOVE-x86_64.AppImage
 (cd build/tmp && ../cache/love-$LOVE-x86_64.AppImage --appimage-extract >/dev/null)
 mv build/tmp/squashfs-root build/$NAME-linux
-cp planetary-ballistics.love build/$NAME-linux/game.love
+cp orbital-ballistics.love build/$NAME-linux/game.love
 cp LICENSE dist/LICENSE.whitrabt.txt build/$NAME-linux
 cat > build/$NAME-linux/OrbitalBallistics <<'R'
 #!/bin/sh

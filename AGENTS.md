@@ -1,6 +1,6 @@
 # AGENTS.md
 
-LÖVE2D game ("Planetary Ballistic" / window title "Orbital Ballistics"): a planetary shooter where two sides launch rockets at each other's moons/planets in an N-body gravitational system. Pure Lua, single flat directory, no framework, no dependencies, no build step, no test suite, no linter config, no CI.
+LÖVE2D game ("Orbital Ballistics", formerly "Planetary Ballistics": the save directory keeps the old name `planetary-ballistics`): a planetary shooter where two sides launch rockets at each other's moons/planets in an N-body gravitational system. Pure Lua, single flat directory, no framework, no dependencies, no build step, no test suite, no linter config, no CI.
 
 ## Running
 

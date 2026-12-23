@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.mandarancio.Planetary_Ballistics</id>
+  <id>io.github.mandarancio.Orbital_Ballistics</id>
   <name>Orbital Ballistics</name>
   <summary>Duel with rockets and gravity</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -13,29 +13,29 @@
     <p>The campaign has fifteen missions, a rebellion that you may crush or join, and two endings. Medals pay for new technologies, from guided missiles and satellites to gravity wells. In the later battles distances are so large that light takes time to arrive: you see where the enemy was, not where it is.</p>
     <p>There are four difficulty levels, two quick skirmish modes, synthesized chiptune music and an optional retro screen effect.</p>
   </description>
-  <launchable type="desktop-id">io.github.mandarancio.Planetary_Ballistics.desktop</launchable>
-  <url type="homepage">https://github.com/Mandarancio/Planetary-Ballistics</url>
-  <url type="bugtracker">https://github.com/Mandarancio/Planetary-Ballistics/issues</url>
-  <url type="vcs-browser">https://github.com/Mandarancio/Planetary-Ballistics</url>
+  <launchable type="desktop-id">io.github.mandarancio.Orbital_Ballistics.desktop</launchable>
+  <url type="homepage">https://github.com/Mandarancio/Orbital-Ballistics</url>
+  <url type="bugtracker">https://github.com/Mandarancio/Orbital-Ballistics/issues</url>
+  <url type="vcs-browser">https://github.com/Mandarancio/Orbital-Ballistics</url>
   <branding>
     <color type="primary" scheme_preference="light">#8fe0a8</color>
     <color type="primary" scheme_preference="dark">#1d6b45</color>
   </branding>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/Mandarancio/Planetary-Ballistics/v1.0.0/dist/screenshots/battle.png</image>
+      <image>https://raw.githubusercontent.com/Mandarancio/Orbital-Ballistics/v1.0.0/dist/screenshots/battle.png</image>
       <caption>Aim across a system of moons</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/Mandarancio/Planetary-Ballistics/v1.0.0/dist/screenshots/sun.png</image>
+      <image>https://raw.githubusercontent.com/Mandarancio/Orbital-Ballistics/v1.0.0/dist/screenshots/sun.png</image>
       <caption>Fight around the sun, where light takes time to arrive</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/Mandarancio/Planetary-Ballistics/v1.0.0/dist/screenshots/technology.png</image>
+      <image>https://raw.githubusercontent.com/Mandarancio/Orbital-Ballistics/v1.0.0/dist/screenshots/technology.png</image>
       <caption>Spend medals on new technologies</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/Mandarancio/Planetary-Ballistics/v1.0.0/dist/screenshots/menu.png</image>
+      <image>https://raw.githubusercontent.com/Mandarancio/Orbital-Ballistics/v1.0.0/dist/screenshots/menu.png</image>
       <caption>Play the campaign or a quick skirmish</caption>
     </screenshot>
   </screenshots>
