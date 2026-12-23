@@ -45,12 +45,14 @@ function Vec2D.__sub(lhs,rhs)
 end
 
 function Vec2D.__mul(lhs,rhs)
-  if getmetatable(lhs) == Vec2D then
-    return Vec2D.create(lhs.x*rhs,lhs.y*rhs)
-  elseif getmetatable(rhs) == Vec2D then
-    return Vec2D.create(lhs*rhs.x, lhs*rhs.y)
-  else
+  local lvec = getmetatable(lhs) == Vec2D
+  local rvec = getmetatable(rhs) == Vec2D
+  if lvec and rvec then
     return lhs.x*rhs.x + lhs.y*rhs.y
+  elseif lvec then
+    return Vec2D.create(lhs.x*rhs,lhs.y*rhs)
+  else
+    return Vec2D.create(lhs*rhs.x, lhs*rhs.y)
   end
 end
 

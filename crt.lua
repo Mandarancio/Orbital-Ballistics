@@ -9,6 +9,30 @@ crt.tw = 0
 crt.th = 0
 crt.time = 0
 crt.shader = nil
+crt.glow = nil
+crt.glow_tmp = nil
+crt.bright_shader = nil
+crt.blur_shader = nil
+
+-- keeps only the bright lines, so the grid and the stars don't bloom
+local bright_source = [[
+vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
+  vec4 t = Texel(tex, texture_coords);
+  vec3 c = t.rgb;
+  float m = max(c.r, max(c.g, c.b));
+  return vec4(c*smoothstep(0.35, 0.75, m)*color.rgb, t.a);
+}
+]]
+
+local blur_source = [[
+extern vec2 dir;
+vec4 effect(vec4 color, Image tex, vec2 tc, vec2 screen_coords) {
+  vec3 c = Texel(tex, tc).rgb*0.227;
+  c += (Texel(tex, tc + dir*1.385).rgb + Texel(tex, tc - dir*1.385).rgb)*0.316;
+  c += (Texel(tex, tc + dir*3.231).rgb + Texel(tex, tc - dir*3.231).rgb)*0.070;
+  return vec4(c, 1.0);
+}
+]]
 
 local crt_source = [[
 extern number scanline;
@@ -16,6 +40,8 @@ extern number vignette;
 extern number distortion;
 extern number time;
 extern Image text_tex;
+extern Image glow_tex;
+extern number glow;
 
 vec2 curve(vec2 uv) {
   uv = (uv - 0.5) * 2.0;
@@ -37,6 +63,7 @@ vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
   vec4 w = Texel(tex, cu);
   vec4 t = Texel(text_tex, cu);
   vec4 c = vec4(t.rgb + w.rgb*(1.0 - t.a), 1.0);
+  c.rgb += Texel(glow_tex, cu).rgb*glow;
   float band = mod(screen_coords.y, 3.0);
   c.rgb *= (band < 1.0) ? (1.0 - scanline) : 1.0;
   c.rgb *= 1.0 + 0.02*sin(time*43.0) + 0.01*sin(time*7.1);
@@ -53,6 +80,9 @@ function crt.init()
   crt.shader:send("vignette", 0.8)
   crt.shader:send("distortion", 0.07)
   crt.shader:send("time", 0)
+  crt.shader:send("glow", 1.1)
+  crt.bright_shader = love.graphics.newShader(bright_source)
+  crt.blur_shader = love.graphics.newShader(blur_source)
 end
 
 function crt.update(dt)
@@ -72,6 +102,8 @@ function crt.begin()
   if crt.canvas == nil or crt.cw ~= w or crt.ch ~= h then
     crt.canvas = love.graphics.newCanvas(w,h)
     crt.canvas:setFilter("nearest","nearest")
+    crt.glow = love.graphics.newCanvas(w,h)
+    crt.glow_tmp = love.graphics.newCanvas(w,h)
     crt.cw = w
     crt.ch = h
   end
@@ -96,6 +128,32 @@ function crt.begin_text()
   love.graphics.clear(0, 0, 0, 0)
 end
 
+-- phosphor halo: bright parts of world and text, blurred at canvas resolution
+local function render_glow()
+  local g = love.graphics
+  local s = 1/crt.pixelSize
+  -- text goes over the world, so opaque overlays also hide its halo
+  g.setBlendMode("alpha", "premultiplied")
+  g.setCanvas(crt.glow)
+  g.clear(0,0,0,1)
+  g.setShader(crt.bright_shader)
+  g.draw(crt.canvas)
+  g.setColor(0.6,0.6,0.6,1)
+  g.draw(crt.text, 0, 0, 0, s, s)
+  g.setColor(1,1,1,1)
+  g.setBlendMode("replace", "premultiplied")
+  g.setShader(crt.blur_shader)
+  crt.blur_shader:send("dir", {1/crt.cw, 0})
+  g.setCanvas(crt.glow_tmp)
+  g.draw(crt.glow)
+  crt.blur_shader:send("dir", {0, 1/crt.ch})
+  g.setCanvas(crt.glow)
+  g.draw(crt.glow_tmp)
+  g.setCanvas()
+  g.setShader()
+  g.setBlendMode("alpha")
+end
+
 function crt.finish()
   if not crt.enabled then
     return
@@ -106,7 +164,9 @@ function crt.finish()
   if crt.shader == nil then
     crt.init()
   end
+  render_glow()
   crt.shader:send("time", crt.time)
+  crt.shader:send("glow_tex", crt.glow)
   crt.shader:send("text_tex", crt.text)
   love.graphics.setShader(crt.shader)
   love.graphics.draw(crt.canvas, 0, 0, 0, crt.pixelSize, crt.pixelSize)

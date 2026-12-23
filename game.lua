@@ -2,6 +2,8 @@ require("player")
 require("phys")
 require("bodies")
 require("vec2d")
+require("fx")
+require("swarm")
 
 Game  = {}
 Game.__index = Game
@@ -21,8 +23,9 @@ function Game:generate_system(N,M, sun)
   local max_radius = 80
   local min_dist = 200
   local max_dist = 3000
-  local min_mass = 1000
-  local max_mass = 2000
+  -- light enough not to pull each other out of orbit
+  local min_mass = 3
+  local max_mass = 6
   local central_body_mass = 0
   local si = 1
   if sun then
@@ -40,13 +43,31 @@ function Game:generate_system(N,M, sun)
     max_rocket_speed = 150
     min_dist = 120
     max_dist = 700
-    min_mass = 100
-    max_mass = 300
+    min_mass = 1.5
+    max_mass = 3
     si = 2
   end
   max_radius = 10
+  -- orbits are kept apart, or planets would crash into each other on their own
+  local orbits = {}
+  local gap = sun and 130 or 65
+  local function pick_orbit()
+    local d
+    for try=1,100 do
+      d = math.random(min_dist,max_dist)
+      local free = true
+      for _,o in ipairs(orbits) do
+        free = free and math.abs(o-d) >= gap
+      end
+      if free then
+        break
+      end
+    end
+    orbits[#orbits+1] = d
+    return d
+  end
   for i=si,N do
-    local d = math.random(min_dist,max_dist)
+    local d = pick_orbit()
     local x = math.random()
     local r = min_radius+x*(max_radius-min_radius)
     local mass = min_mass + x*(max_mass-min_mass)
@@ -58,7 +79,7 @@ function Game:generate_system(N,M, sun)
     system.bodies[#system.bodies+1] = system.player[i]
   end
   for i=1,M do
-    local d = math.random(min_dist,max_dist)
+    local d = pick_orbit()
     local x = math.random()
     local r = min_radius+x*(max_radius-min_radius)
     local mass = min_mass + x*(max_mass-min_mass)
@@ -72,9 +93,56 @@ function Game:generate_system(N,M, sun)
   return system
 end
 
-function Game.new(player_name,N_player, N_ai, Player_center, sun)
+-- same result as generate_system, from the mission data in campaign.lua
+function Game:mission_system(m)
+  local system = {player={}, ai={}, bodies={}, central=nil}
+  local colors = {
+    player = {red=0.5,green = 1, blue = 0.5, alpha = 1},
+    ai = {red=1, green = 0.5, blue=0.5, alpha =1}
+  }
+  max_rocket_speed = m.sun and 300 or 150
+  for _,d in ipairs(m.bodies) do
+    local pos, spe = Vec2D.null(), Vec2D.null()
+    if d.orbit then
+      local r, a = d.orbit[1], math.rad(d.orbit[2])
+      local speed = universe:orbit_speed(system.central.mass, r)
+      pos = Vec2D.n(r*math.cos(a), r*math.sin(a))
+      spe = Vec2D.n(-speed*math.sin(a), speed*math.cos(a))
+    end
+    local b = nil
+    if d.side == "star" then
+      b = Star.n(pos, d.mass, d.radius)
+    elseif d.side == "dead" then
+      local poly = Body.create("", pos, spe, d.radius, colors.ai, d.mass, 0).poly
+      b = DeadPlanet.n(pos, spe, d.mass, d.radius, poly)
+      b.solid = true
+    else
+      local side = system[d.side]
+      b = Body.create(d.name, pos, spe, d.radius, colors[d.side], d.mass, #side+1)
+      b.armor = d.armor or 1
+      b.vip = d.vip
+      if d.rockets then
+        b.rockets = d.rockets
+        b.max_rockets = d.rockets
+      end
+      b.reload = not (m.no_reload and d.side == "player")
+      if d.swarm then
+        Swarm.n(b, d.swarm, d.rebuild)
+      end
+      side[#side+1] = b
+    end
+    system.bodies[#system.bodies+1] = b
+    system.central = system.central or b
+  end
+  return system
+end
+
+function Game.new(player_name,N_player, N_ai, Player_center, sun, mission)
   local g = {}
   setmetatable(g,Game)
+  g.mission = mission
+  g.time = 0
+  g.over_time = 0
   g.n_player = N_player
   g.player_name = player_name
   g.n_ai = N_ai
@@ -93,6 +161,11 @@ function Game.new(player_name,N_player, N_ai, Player_center, sun)
   g.sun  = sun
   g.central_body = nil
   g:init()
+  -- camera: follows the selected planet, cam_offset eases to 0 when it changes
+  g.target_scale = g.scale
+  g.cam_target = g.player.selected
+  g.cam_offset = Vec2D.null()
+  fx.clear()
   return g
 end
 
@@ -116,14 +189,29 @@ end
 
 function Game:init()
   local system = nil
-  if self.player_center then
+  -- skirmish settings
+  local ai = {error=0.13, interval={3.5,2}, weapons=weapon_order}
+  if self.mission then
+    system = self:mission_system(self.mission)
+    self.player = Player.n(self.player_name, system.player, system.player[1])
+    self.player.weapons = self.mission.weapons
+    self.ai = PlayerAI.n("AI", system.ai, system.ai[1], self.player, self.mission.ai)
+    self.scale = self.mission.scale or self.scale
+  elseif self.player_center then
     system = self:generate_system(self.n_player, self.n_ai, self.sun)
     self.player = Player.n(self.player_name, system.player, system.player[math.random(1, self.n_player)])
-    self.ai = PlayerAI.n("AI", system.ai, system.ai[math.random(1, self.n_ai)], self.player)
+    self.ai = PlayerAI.n("AI", system.ai, system.ai[math.random(1, self.n_ai)], self.player, ai)
   else
     system = self:generate_system(self.n_ai, self.n_player, self.sun)
     self.player = Player.n(self.player_name, system.ai, system.ai[math.random(1, self.n_player)])
-    self.ai = PlayerAI.n("AI", system.player, system.player[math.random(1, self.n_ai)], self.player)
+    self.ai = PlayerAI.n("AI", system.player, system.player[math.random(1, self.n_ai)], self.player, ai)
+  end
+  if not self.mission then
+    for _,p in ipairs(system.bodies) do
+      if getmetatable(p) == Body then
+        Swarm.n(p, 3, 20)
+      end
+    end
   end
   for _,p in pairs(system.bodies) do
     universe.bodies[#universe.bodies+1]=p
@@ -138,25 +226,132 @@ function Game:init()
   -- end
 end
 
-function Game:draw()
-  love.graphics.setColor(0.5, 1, 0.5, 1)
-  if self.player.selected~=nil then
-    love.graphics.draw(self.bg,self.quad,-screen.w*8,-screen.h*8,0,1,1,self.scale*self.player.selected.position.x,self.scale*self.player.selected.position.y)
+function Game:camera()
+  return self.player.selected.position + self.cam_offset
+end
 
-  else
-    love.graphics.draw(self.bg,self.quad,-screen.w*8,-screen.h*8)
+-- offset of a screen point from the selected planet, in screen pixels
+function Game:aim(x, y)
+  return x-screen.cx+self.cam_offset.x*self.scale, y-screen.cy+self.cam_offset.y*self.scale
+end
+
+-- call right after the selected planet may have changed, so the view doesn't jump
+function Game:retarget()
+  local sel = self.player.selected
+  if sel ~= self.cam_target then
+    self.cam_offset = self.cam_target.position + self.cam_offset - sel.position
+    self.cam_target = sel
   end
+end
+
+function Game:update_camera(dt)
+  self:retarget()
+  local k = math.exp(-9*dt)
+  self.cam_offset = self.cam_offset*k
+  if self.cam_offset:mod()*self.scale < 0.5 then
+    self.cam_offset = Vec2D.null()
+  end
+  self.scale = self.target_scale + (self.scale-self.target_scale)*k
+  if math.abs(self.scale/self.target_scale-1) < 1e-3 then
+    self.scale = self.target_scale
+  end
+  local l = self.player.launching
+  if l.status then
+    l.x, l.y = self:aim(l.mx, l.my)
+  end
+end
+
+function Game:draw()
+  love.graphics.setColor(0.3, 0.6, 0.3, 1)
+  local cam = self:camera()
+  local sx, sy = fx.shake_offset()
+  love.graphics.draw(self.bg,self.quad,-screen.w*8+sx,-screen.h*8+sy,0,1,1,self.scale*cam.x,self.scale*cam.y)
   stars.draw()
   love.graphics.push()
-  love.graphics.translate(screen.cx, screen.cy)
+  love.graphics.translate(screen.cx+sx, screen.cy+sy)
   love.graphics.scale(self.scale, self.scale)
-  if self.player.selected~=nil then
-    love.graphics.translate(-self.player.selected.position.x, - self.player.selected.position.y)
-  end
+  love.graphics.translate(-cam.x, -cam.y)
   for _,body in pairs(universe.bodies) do
     body:draw(self.scale)
   end
+  fx.draw(self.scale)
   love.graphics.pop()
+end
+
+function Game:draw_weapons()
+  local g = love.graphics
+  local x, y = 40, screen.h-50
+  local sel = self.player.selected
+  g.setFont(smallFont)
+  for i,name in ipairs(self.player.weapons) do
+    local w = weapons[name]
+    local s = i.." "..w.name
+    local sw = smallFont:getWidth(s)+16
+    if sel.rockets < w.cost then
+      g.setColor(0.6, 0.25, 0.25, 1)
+    elseif name == self.player.weapon then
+      g.setColor(0.6, 1, 0.6, 1)
+    else
+      g.setColor(0.3, 0.55, 0.3, 1)
+    end
+    g.print(s, x+8, y+4)
+    if name == self.player.weapon then
+      g.rectangle('line', x, y, sw, smallFont:getHeight()+8)
+    end
+    x = x+sw+12
+  end
+  if sel.swarm then
+    g.setColor(0.5, 1, 0.5, 1)
+    g.print("Satellites "..#sel.swarm.sats.."/"..sel.swarm.max, x+12, y+4)
+  end
+end
+
+function Game:draw_objective()
+  local m = self.mission
+  if m == nil then
+    return
+  end
+  local s = campaign.goal_text(m)
+  if m.goal == "survive" then
+    local left = math.max(0, math.ceil(m.time-self.time))
+    s = string.format("Survive %d:%02d", math.floor(left/60), left%60)
+  end
+  love.graphics.setFont(smallFont)
+  love.graphics.setColor(1, 0.85, 0.3, 1)
+  love.graphics.print(s, screen.w-40-smallFont:getWidth(s), 24)
+end
+
+function Game:draw_result()
+  local g = love.graphics
+  local function center(font, s, y)
+    g.setFont(font)
+    g.print(s, screen.cx-font:getWidth(s)/2, y)
+  end
+  g.setColor(0,0,0,0.75)
+  g.rectangle('fill', 0, 0, screen.w, screen.h)
+  if self.won then
+    local r = self.rating
+    g.setColor(0.3,1,0.3,1)
+    center(bigFont, self.mission.name.." - VICTORY", 150)
+    campaign.draw_medals(r.medals, screen.cx-52, 215, 20)
+    g.setColor(0.8,0.9,0.8,1)
+    center(smallFont, string.format("Combat   %3d", r.combat), 270)
+    center(smallFont, string.format("Accuracy %3d", r.accuracy), 295)
+    center(smallFont, string.format("Planets  %3d", r.health), 320)
+    g.setColor(1,0.85,0.3,1)
+    center(bigFont, "Rating "..r.total.." / 300", 355)
+    g.setColor(0.8,0.9,0.8,1)
+    if r.medals < 3 then
+      center(smallFont, "Next medal at "..(r.medals == 1 and campaign.silver or campaign.gold), 385)
+    end
+    center(smallFont, "ENTER : continue    T : retry", 430)
+  else
+    g.setColor(1,0.4,0.4,1)
+    center(bigFont, self.mission.name.." - DEFEAT", 220)
+    g.setColor(0.8,0.9,0.8,1)
+    center(smallFont, campaign.goal_text(self.mission), 265)
+    center(smallFont, "ENTER : retry    ESC : missions", 330)
+  end
 end
 
 function Game:draw_text()
@@ -177,7 +372,13 @@ function Game:draw_text()
   if self.player.selected~=nil then
     self:draw_rockets(self.player.selected.rockets, smallFont:getWidth(string)+10,bfh+2+2*sfh,4,sfh)
   end
-  if self.gameover then
+  self:draw_weapons()
+  self:draw_objective()
+  if self.gameover and not self:show_result() then
+    return
+  elseif self.gameover and self.mission then
+    self:draw_result()
+  elseif self.gameover then
     love.graphics.setColor(0,0,0, 0.6)
     love.graphics.rectangle('fill', 0, 0, screen.w, screen.h)
     love.graphics.setColor(1,1,1)
@@ -209,33 +410,112 @@ function Game:draw_text()
 end
 
 function Game:update(dt)
+  if not self.in_pause then
+    fx.update(dt)
+  end
   if not self.in_pause and not self.gameover then
     universe:update(dt)
     local r = self.ai:update(dt)
     if r~=nil then
         universe.bodies[#universe.bodies+1]=r
     end
-    if self.player:points()==0 then
-      self.gameover = true
-      self.winner = self.ai.name
-    elseif self.ai:points()==0 then
-      self.gameover = true
-      self.winner = self.player.name
+    for _,b in ipairs(universe.bodies) do
+      if b.swarm then
+        b.swarm:update(dt)
+      end
+    end
+    local m = self.mission
+    if m and m.goal == "survive" and self.time > m.time-10 and math.floor(self.time) ~= math.floor(self.time+dt) then
+      audio.ui("tick")
+    end
+    self.time = self.time+dt
+    self:check_end()
+  elseif self.gameover then
+    self.over_time = self.over_time+dt
+  end
+  self:update_camera(dt)
+end
+
+function Game:finish(won)
+  self.gameover = true
+  self.won = won
+  self.winner = won and self.player.name or self.ai.name
+  audio.ui(won and "win" or "lose")
+  self.player.launching.status = false
+  if self.mission and won then
+    self.rating = campaign.rate(self.mission, self.player)
+    campaign.record(campaign.selected, self.rating)
+  end
+end
+
+function Game:check_end()
+  local m = self.mission
+  if self.player:points()==0 then
+    self:finish(false)
+  elseif self.ai:points()==0 then
+    self:finish(true)
+  elseif m then
+    if m.goal == "survive" and self.time >= m.time then
+      self:finish(true)
+    elseif m.goal == "escort" then
+      for _,b in ipairs(self.player.bodies) do
+        if b.vip and b.points <= 0 then
+          self:finish(false)
+          return
+        end
+      end
+    end
+    if m.no_reload and not self.gameover and self:out_of_rockets() then
+      self:finish(false)
     end
   end
 end
 
+function Game:out_of_rockets()
+  for _,b in ipairs(self.player.bodies) do
+    if b.points > 0 and b.rockets > 0 then
+      return false
+    end
+  end
+  for _,b in ipairs(universe.bodies) do
+    if getmetatable(b) == Rocket and b.owner == self.player then
+      return false
+    end
+  end
+  return true
+end
+
+-- the result screen waits a moment, to let the last explosion play
+function Game:show_result()
+  return self.gameover and self.over_time > 1.2
+end
+
+-- leaves the result screen: on to the next mission, or retry after a defeat
+function Game:continue()
+  audio.ui("select")
+  if not self.mission then
+    in_game = status.menu
+  elseif self.won then
+    campaign.leave(true)
+  else
+    campaign.start(campaign.selected)
+  end
+end
+
 function Game:mousepressed(x, y, button)
+  if self:show_result() and button == 1 then
+    self:continue()
+    return
+  end
   if self.in_pause or self.gameover then
     return
   end
   if button == 1 then
     local cx = (x - screen.cx)/self.scale
     local cy = (y - screen.cy)/self.scale
-    if self.player.selected~= nil then
-      cx = cx + self.player.selected.position.x
-      cy = cy + self.player.selected.position.y
-    end
+    local cam = self:camera()
+    cx = cx + cam.x
+    cy = cy + cam.y
     for _,p in pairs(self.player.bodies) do
       if p~=nil and p ~= self.player.selected and p.points>0 and p:clicked(cx,cy,self.scale) then
         if self.player.selected ~= nil then
@@ -243,13 +523,18 @@ function Game:mousepressed(x, y, button)
         end
         p.selected = true
         self.player.selected = p
+        self:retarget()
+        audio.ui("move")
         return
       end
     end
-    if self.player.selected~=nil and self.player.selected.rockets>0 then
+    if self.player.selected~=nil and self.player.selected.rockets>=weapons[self.player.weapon].cost then
       self.player.launching.status = true
-      self.player.launching.x = (x - screen.cx)
-      self.player.launching.y =  (y - screen.cy)
+      self.player.launching.mx = x
+      self.player.launching.my = y
+      self.player.launching.x, self.player.launching.y = self:aim(x, y)
+    else
+      audio.ui("deny")
     end
   elseif button == 2 and   self.player.launching.status then
     self.player.launching.status = false
@@ -261,8 +546,9 @@ function Game:mousemoved(x, y)
     return
   end
   if self.player.launching.status then
-    self.player.launching.x = (x-screen.cx)
-    self.player.launching.y = (y-screen.cy)
+    self.player.launching.mx = x
+    self.player.launching.my = y
+    self.player.launching.x, self.player.launching.y = self:aim(x, y)
   end
 end
 
@@ -272,7 +558,8 @@ function Game:mousereleased(x, y, button)
   end
   if button == 1 and self.player.launching.status and self.player.selected~=nil then
     self.player.launching.status = false
-    local r = self.player.selected:launch((x-screen.cx)/self.scale,(y-screen.cy)/self.scale,self.scale)
+    local ax, ay = self:aim(x, y)
+    local r = self.player.selected:launch(ax/self.scale,ay/self.scale,self.player.weapon)
     if r~=nil then
       universe.bodies[#universe.bodies+1]=r
     end
@@ -281,26 +568,46 @@ end
 
 function Game:keypressed(key)
   if key == 'i' then
-    if self.scale < 4 then
-      self.scale = self.scale/0.9
+    if self.target_scale < 4 then
+      self.target_scale = self.target_scale/0.9
     end
   elseif key == 'o' then
-    if self.scale > 1/32 then
-      self.scale = self.scale*0.9
+    if self.target_scale > 1/32 then
+      self.target_scale = self.target_scale*0.9
     end
   elseif key == 'tab' then
     self.player:selectNext()
+    self:retarget()
+    audio.ui("move")
+  elseif self:show_result() and (key == 'return' or key == 'kpenter') then
+    self:continue()
+  elseif self:show_result() and key == 't' and self.mission then
+    campaign.start(campaign.selected)
+  elseif self.player.weapons[tonumber(key)] then
+    self.player.weapon = self.player.weapons[tonumber(key)]
+    audio.ui("move")
   elseif key == 'escape' then
-    self.in_pause = not self.in_pause
     if self.gameover then
-      in_game = status.menu
+      self:exit()
+      return
     end
+    self.in_pause = not self.in_pause
+    audio.ui(self.in_pause and "back" or "select")
     if self.in_pause then
       self.player.launching.status =false
     end
   elseif key == 'q' or key == 'Q' then
     if self.in_pause or self.gameover then
-      in_game = status.menu
+      self:exit()
     end
+  end
+end
+
+function Game:exit()
+  audio.ui("back")
+  if self.mission then
+    campaign.leave(self.won)
+  else
+    in_game = status.menu
   end
 end

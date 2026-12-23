@@ -13,6 +13,10 @@ function Player.n(name, bodies, selected)
     b.player = p
   end
   p.score = 0
+  p.shots = 0
+  p.hits = 0
+  p.weapon = "standard"
+  p.weapons = weapon_order
   selected.selected = true
 
   p.launching = {
@@ -49,7 +53,9 @@ end
 PlayerAI = {}
 PlayerAI.__index = PlayerAI
 
-function PlayerAI.n(name, bodies, selected, enemy)
+-- config: error (aim error in radians), interval {min, random extra} in
+-- seconds, weapons (names), passive (never shoots)
+function PlayerAI.n(name, bodies, selected, enemy, config)
   local p = {}
   setmetatable(p,PlayerAI)
   p.name = name
@@ -61,12 +67,14 @@ function PlayerAI.n(name, bodies, selected, enemy)
     b.player = p
   end
   p.score = 0
+  p.shots = 0
+  p.hits = 0
   selected.selected = true
   p.t = 0
   p.enemy = enemy
-  p.launching = {
-    t = 0,
-  }
+  p.config = config
+  p.next_shot = 3
+  p.launching = {}
   return p
 end
 
@@ -84,57 +92,128 @@ end
 
 function PlayerAI:update(dt)
   self.t = self.t +dt
-  if self.t > self.launching.t+3+2*math.random() then
-    if self.selected==nil or
-     self.selected.rockets <= 0 or
-     self.selected.points <=0  or
-     math.random()>0.7 then
-      self:switch_selected()
-    end
-    if self.selected~=nil and self.selected.rockets >0 and self.selected.points>0 then
-      local target = self:select_target(self.selected)
-      if target~=nil then
-        self.launching.t = self.t
-        self.selected.selected = true
-        local v = (target.position-self.selected.position)+(target.speed-self.selected.speed) + Vec2D.rand(10)
-        v = (0.3+math.random()*0.7)*max_rocket_speed*v/v:mod()
-        return self.selected:launch(v.x,v.y)
+  if self.config.passive or self.t < self.next_shot then
+    return nil
+  end
+  self.next_shot = self.t+0.7
+  self:switch_selected()
+  local o = self.selected
+  if o == nil then
+    return nil
+  end
+  local target = self:select_target(o)
+  if target == nil then
+    return nil
+  end
+  local weapon = self:select_weapon(o, target)
+  local v = self:find_shot(o, target, weapons[weapon])
+  if v == nil then
+    return nil
+  end
+  local wait = self.config.interval
+  self.next_shot = self.t+wait[1]+wait[2]*math.random()
+  return o:launch(v.x, v.y, weapon)
+end
+
+function PlayerAI:select_weapon(o, target)
+  local w = self.config.weapons[math.random(#self.config.weapons)]
+  if target.swarm and #target.swarm.sats >= 3 and math.random() < 0.5 then
+    for _,name in ipairs(self.config.weapons) do
+      if name == "cluster" then
+        w = name
       end
     end
   end
-  return nil
+  if o.rockets < weapons[w].cost then
+    w = "standard"
+  end
+  return w
+end
+
+-- tries shots in a simulation of the next seconds, returns the launch vector
+-- of the best one with the aim error added, or nil if nothing gets close
+function PlayerAI:find_shot(o, target, weapon)
+  local dx, dy = target.position.x-o.position.x, target.position.y-o.position.y
+  local base = math.atan2(dy, dx)
+  local top = max_rocket_speed*weapon.speed
+  local time = math.min(15, 2.5*math.sqrt(dx*dx+dy*dy)/top+1.5)
+  local f = universe:forecast(time, 0.05)
+  local function try(a, p)
+    local ca, sa = math.cos(a), math.sin(a)
+    return universe:try_shot(f, o.position.x+(o.radius+5)*ca, o.position.y+(o.radius+5)*sa,
+      o.speed.x+p*top*ca, o.speed.y+p*top*sa, target)
+  end
+  local best, ba, bp = math.huge, base, 1
+  for i=0,16 do
+    local a = base + (i%2==0 and 1 or -1)*math.ceil(i/2)*0.16
+    for p=1,0.5,-0.25 do
+      if best > 0 then
+        local d = try(a, p)
+        if d < best then
+          best, ba, bp = d, a, p
+        end
+      end
+    end
+  end
+  local step = 0.08
+  while best > 0 and step > 0.002 do
+    local a0, p0 = ba, bp
+    for i=1,4 do
+      local a = a0 + (i==1 and step or i==2 and -step or 0)
+      local p = math.max(0.35, math.min(1, p0 + (i==3 and step or i==4 and -step or 0)))
+      local d = try(a, p)
+      if d < best then
+        best, ba, bp = d, a, p
+      end
+    end
+    if ba == a0 and bp == p0 then
+      step = step/2
+    end
+  end
+  if best > 25 then
+    return nil
+  end
+  local function noise()
+    return (math.random()+math.random()+math.random()-1.5)*2*self.config.error
+  end
+  ba = ba+noise()
+  bp = math.max(0.3, math.min(0.99, bp*(1+noise()*0.5)))
+  return Vec2D.n(math.cos(ba), math.sin(ba))*(bp*max_rocket_speed)
 end
 
 function PlayerAI:switch_selected()
-  local mp = 1/#self.bodies
-  local pp = mp
-  for _,p in pairs(self.bodies) do
-    if p.points> 0 and math.random()< mp then
-      p.selected = true
-      if self.selected~=nil  then
-        self.selected.selected = false
-      end
-      self.selected = p
-
-      return
+  local ready = {}
+  for _,p in ipairs(self.bodies) do
+    if p.points > 0 and p.rockets > 0 then
+      ready[#ready+1] = p
     end
-    pp = pp+mp
   end
-  if self.selected ~= nil and self.selected.points == 0 then
-    self.selected = nil
+  if self.selected ~= nil then
+    self.selected.selected = false
+  end
+  self.selected = ready[math.random(math.max(1, #ready))]
+  if self.selected ~= nil then
+    self.selected.selected = true
   end
 end
 
+-- usually the nearest planet, half of the time the escorted one if there is any
 function PlayerAI:select_target(o)
-  local selected = nil
-  local d = 1000
-  for _,p in pairs(self.enemy.bodies) do
-    local vd =  (o.position-p.position)
-    if p.points>0  and (selected == nil or vd:mod2() < d) then
-      d=vd:mod2()
-      selected = p
-
+  local alive, nearest, d = {}, nil, nil
+  for _,p in ipairs(self.enemy.bodies) do
+    if p.points > 0 then
+      if p.vip and math.random() < 0.5 then
+        return p
+      end
+      alive[#alive+1] = p
+      local vd = (o.position-p.position):mod2()
+      if nearest == nil or vd < d then
+        nearest, d = p, vd
+      end
     end
   end
-  return selected
+  if #alive > 0 and math.random() < 0.35 then
+    return alive[math.random(#alive)]
+  end
+  return nearest
 end

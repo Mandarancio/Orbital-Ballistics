@@ -23,7 +23,7 @@ end
 function Help:draw()
   love.graphics.setColor(0, 0, 0, 1)
   love.graphics.rectangle('fill', 0, 0,screen.w, screen.h)
-  love.graphics.setColor(0.5, 1, 0.5, 1)
+  love.graphics.setColor(0.3, 0.6, 0.3, 1)
   love.graphics.draw(self.bg,self.quad,-screen.w*8,-screen.h*8)
   stars.draw()
 end
@@ -47,6 +47,7 @@ end
 function Help:keypressed(key)
   if key == 'escape' then
     self.active = false
+    audio.ui("back")
     in_game = status.menu
   end
 end
@@ -58,6 +59,7 @@ function Help:mousepressed(x,y, button)
   if x >= self.x and x <= self.x + self.fw + 20 then
     if y >= self.y and y <= self.y + self.fh + 20 then
       self.active = false
+      audio.ui("back")
       in_game = status.menu
     end
   end

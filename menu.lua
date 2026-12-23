@@ -11,7 +11,10 @@ function Menu.new()
   setmetatable(m,Menu)
   m.logo = love.graphics.newImage("logo_nobg.png")
   m.selected = 1
-  m.items = {'Planetary System', 'Solar System', 'Commands', 'Quit'}
+  m.items = {'Campaign', 'Skirmish: Planets', 'Skirmish: Solar', 'Commands', 'Quit'}
+  m.y = 235
+  m.step = 63
+  m.rh = 44
   m.bodies = {}
   m.G = 1e-11
   m.r = Vec2D.null()
@@ -61,7 +64,7 @@ end
 function Menu:draw()
   love.graphics.setColor(0, 0, 0, 1)
   love.graphics.rectangle('fill', 0, 0,screen.w, screen.h)
-  love.graphics.setColor(0.5, 1, 0.5, 1)
+  love.graphics.setColor(0.3, 0.6, 0.3, 1)
 
   love.graphics.draw(self.bg,self.quad,-screen.w*8,-screen.h*8)
   stars.draw()
@@ -83,12 +86,25 @@ function Menu:draw_text()
   love.graphics.setColor(0, 1, 0, 1)
   love.graphics.setFont(bigFont)
   local fh = bigFont:getHeight()
-  local y =250
-  local rh = 50
+  local y = self.y
+  local rh = self.rh
   local rw = 300
   for i=1,#self.items do
     if i == self.selected then
-      love.graphics.setColor(0, 1, 0, 1)
+      -- pulsing brackets around the selected item
+      local pulse = 0.5+0.5*math.sin(crt.time*5)
+      local d = 6+4*pulse
+      local x0, y0, x1, y1 = screen.cx-rw/2-d, y-d, screen.cx+rw/2+d, y+rh+d
+      love.graphics.setColor(0, 0.6+0.4*pulse, 0, 0.15)
+      love.graphics.rectangle('fill', screen.cx-rw/2, y, rw, rh)
+      love.graphics.setColor(0, 1, 0, 0.5+0.5*pulse)
+      love.graphics.setLineWidth(2)
+      love.graphics.line(x0, y0+12, x0, y0, x0+12, y0)
+      love.graphics.line(x1-12, y0, x1, y0, x1, y0+12)
+      love.graphics.line(x0, y1-12, x0, y1, x0+12, y1)
+      love.graphics.line(x1-12, y1, x1, y1, x1, y1-12)
+      love.graphics.setLineWidth(1)
+      love.graphics.setColor(0.3*pulse, 1, 0.3*pulse, 1)
     else
       love.graphics.setColor(1, 1, 1, 1)
     end
@@ -97,21 +113,24 @@ function Menu:draw_text()
     local fw = bigFont:getWidth(string)
     love.graphics.rectangle('line', screen.cx-rw/2, y,rw, rh)
     love.graphics.print(string, screen.cx-fw/2, y+rh/2-fh/2)
-    y = y+75
+    y = y+self.step
 
   end
 end
 
 function Menu:exec(value)
+  audio.ui("select")
   if value == 1 then
+    in_game = status.campaign
+  elseif value == 2 then
     game =  Game.new("Player",2,3,true, false)
     in_game= status.game
-  elseif value == 2 then
+  elseif value == 3 then
     game = Game.new("Player",4,4,true, true)
     in_game = status.game
-  elseif value == 3 then
-    in_game = status.help
   elseif value == 4 then
+    in_game = status.help
+  elseif value == 5 then
     love.event.quit()
   end
 end
@@ -123,15 +142,15 @@ function Menu:mousepressed(x,y, button)
   x = x-screen.cx
 
   if x>=-150 and x<=150 then
-    local ry = 250
+    local ry = self.y
 
     for i=1,#self.items do
-      if y>=ry and y<=ry+50 then
+      if y>=ry and y<=ry+self.rh then
         self.selected = i
         self:exec(i)
         return
       end
-      ry = ry+75
+      ry = ry+self.step
     end
   end
 end
@@ -140,8 +159,10 @@ function Menu:keypressed(key)
   local N = #self.items
   if key == 'down' then
     self.selected = (self.selected % N)+ 1
+    audio.ui("move")
   elseif key == 'up' then
     self.selected = ((self.selected - 2)% N) + 1 
+    audio.ui("move")
   elseif key == 'return' then
     self:exec(self.selected)
   end

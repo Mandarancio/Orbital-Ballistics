@@ -6,6 +6,9 @@ require("enum")
 require("help")
 require("crt")
 require("stars")
+require("fx")
+require("campaign")
+require("audio")
 
 screen ={
   w=0,
@@ -14,13 +17,14 @@ screen ={
   cy = 0
 }
 
-status = enum({"menu", "game", "help"})
+status = enum({"menu", "game", "help", "campaign"})
 bigFont = love.graphics.newFont("whitrabt.ttf",18)
 smallFont = love.graphics.newFont("whitrabt.ttf",16)
 game = nil
 help = nil
 menu = nil
 in_game = status.menu
+local last_screen = nil
 
 function shallowcopy(orig)
     local orig_type = type(orig)
@@ -46,7 +50,9 @@ function love.load()
   screen.cx = screen.w/2
   screen.cy = screen.h/2
   menu = Menu.new()
-  help = Help.new({{"ESC", "Pause game"}, {"TAB","Change planet"}, {"I", "Zoom In"}, {"O", "Zoom Out"}, {"R", "Toggle retro shader"}})
+  campaign.load()
+  audio.init()
+  help = Help.new({{"ESC", "Pause game"}, {"TAB","Change planet"}, {"I", "Zoom In"}, {"O", "Zoom Out"}, {"1-3", "Select weapon"}, {"R", "Toggle retro shader"}, {"M/S", "Toggle music / sounds"}})
 --  game = Game.new("Player",2,3,true)
 end
 
@@ -60,7 +66,10 @@ function love.draw()
     menu:draw()
   elseif in_game == status.help then
     help:draw()
+  elseif in_game == status.campaign then
+    campaign:draw()
   end
+  fx.reset_pen()
   crt.begin_text()
   if in_game == status.game then
     game:draw_text()
@@ -68,12 +77,21 @@ function love.draw()
     menu:draw_text()
   elseif in_game == status.help then
     help:draw_text()
+  elseif in_game == status.campaign then
+    campaign:draw_text()
   end
+  fx.draw_transition()
   crt.finish()
 end
 
 function love.update(dt)
   crt.update(dt)
+  audio.update(dt)
+  if in_game ~= last_screen then
+    last_screen = in_game
+    fx.start_transition()
+  end
+  fx.update_transition(dt)
   if in_game == status.game then
     game:update(dt)
   elseif in_game == status.menu then
@@ -88,6 +106,8 @@ function love.mousepressed(x, y, button, isTouch)
     menu:mousepressed(x, y, button)
   elseif in_game == status.help then
     help:mousepressed(x, y, button)
+  elseif in_game == status.campaign then
+    campaign:mousepressed(x, y, button)
   end
 end
 
@@ -107,6 +127,12 @@ function love.keypressed(key, scancode, isrepeat)
   if key == 'r' then
     crt.toggle()
     return
+  elseif key == 'm' then
+    audio.toggle_music()
+    return
+  elseif key == 's' then
+    audio.toggle_sound()
+    return
   end
   if in_game == status.game then
     game:keypressed(key)
@@ -114,6 +140,8 @@ function love.keypressed(key, scancode, isrepeat)
     menu:keypressed(key)
   elseif in_game == status.help then
     help:keypressed(key)
+  elseif in_game == status.campaign then
+    campaign:keypressed(key)
   end
 end
 
