@@ -214,15 +214,16 @@ function Body:draw_lead(f, it, hit, scale)
   local lock = goal == hit
   local r = math.max(goal.radius, 6/scale)
   local from, c = signal.position(goal), goal.color
-  local doubt = 0
+  local doubt, blur = 0, 0
   if signal.speed and not self.player.precise then
-    -- the planet is always inside, but rarely in the middle
+    -- the planet is always inside, anywhere
     -- and never more doubt than the way it can have gone since then
     local delay = signal.delay(from.x, from.y)
-    doubt = math.min(goal.radius*math.min(4, 2.2*math.sqrt(delay)), goal.speed:mod()*delay)
+    doubt = math.min(goal.radius*math.min(8, 0.6+2*delay), 1.3*goal.speed:mod()*delay)
+    blur = math.min(1, delay/2)
     goal.drift = goal.drift or love.math.random()*2*math.pi
     local a = goal.drift+fx.time*0.12
-    local off = doubt*(0.65+0.35*math.sin(fx.time*0.2+3*goal.drift))
+    local off = doubt*(0.55+0.45*math.sin(fx.time*0.2+3*goal.drift))
     x, y = x+off*math.cos(a), y+off*math.sin(a)
     r = r+doubt
   end
@@ -235,12 +236,19 @@ function Body:draw_lead(f, it, hit, scale)
     fx.dashed(from.x+dx*goal.radius-px, from.y+dy*goal.radius-py, x-dx*r-px, y-dy*r-py, 5/scale, 0)
   end
   if doubt > 0 then
-    love.graphics.setColor(c.red, c.green, c.blue, 0.16)
-    love.graphics.circle('fill', x-px, y-py, r, 32)
-    love.graphics.setColor(c.red, c.green, c.blue, 0.7)
-    for i=0,7 do
-      local a = crt.time*0.4+i*math.pi/4
-      love.graphics.arc('line', 'open', x-px, y-py, r, a, a+0.4, 4)
+    -- a clear disc when close, a cloud without an edge when far
+    local layers = 14
+    local inner, outer = r*(1-0.9*blur), r*(1+0.25*blur)
+    love.graphics.setColor(c.red, c.green, c.blue, (0.2+0.16*blur)/layers)
+    for i=0,layers-1 do
+      love.graphics.circle('fill', x-px, y-py, outer+(inner-outer)*i/(layers-1), 32)
+    end
+    if blur < 0.8 then
+      love.graphics.setColor(c.red, c.green, c.blue, 0.7*(1-blur/0.8))
+      for i=0,7 do
+        local a = crt.time*0.4+i*math.pi/4
+        love.graphics.arc('line', 'open', x-px, y-py, r, a, a+0.4, 4)
+      end
     end
   elseif lock then
     love.graphics.setColor(1, 1, 1, 1)
