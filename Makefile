@@ -1,6 +1,6 @@
 # Installs the game for the love command (LÖVE 11.5). There is nothing to build.
 PREFIX ?= /usr/local
-ID = io.github.mandarancio.Orbital_Ballistics
+ID = io.github.mandarancio.Orbital-Ballistics
 DATA = $(PREFIX)/share/orbital-ballistics
 D = $(DESTDIR)$(PREFIX)
 

@@ -7,7 +7,7 @@ set -e
 LOVE=11.5
 URL=https://github.com/love2d/love/releases/download/$LOVE
 NAME=orbital-ballistics
-ID=io.github.mandarancio.Orbital_Ballistics
+ID=io.github.mandarancio.Orbital-Ballistics
 VERSION=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' dist/$ID.metainfo.xml | head -1)
 RUNTIME=https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
 make love
