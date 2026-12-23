@@ -191,7 +191,9 @@ function Body:draw_launch(x,y, scale)
 end
 
 -- radar: where the enemy planet closest to the path will be when the shot gets
--- there. The ring is the only thing to aim at: it lights up when the shot hits
+-- there. With an old picture it is only an area, somewhere in which the planet
+-- will be; fire control, or a live picture, gives a ring that lights up when the
+-- shot hits
 function Body:draw_lead(f, it, hit, scale)
   local best, goal, x, y = (200/scale)^2, nil, 0, 0
   for i,o in ipairs(f.obj) do
@@ -212,15 +214,35 @@ function Body:draw_lead(f, it, hit, scale)
   local lock = goal == hit
   local r = math.max(goal.radius, 6/scale)
   local from, c = signal.position(goal), goal.color
+  local doubt = 0
+  if signal.speed and not self.player.precise then
+    -- the planet is always inside, but rarely in the middle
+    -- and never more doubt than the way it can have gone since then
+    local delay = signal.delay(from.x, from.y)
+    doubt = math.min(goal.radius*math.min(4, 2.2*math.sqrt(delay)), goal.speed:mod()*delay)
+    goal.drift = goal.drift or love.math.random()*2*math.pi
+    local a = goal.drift+fx.time*0.12
+    local off = doubt*(0.65+0.35*math.sin(fx.time*0.2+3*goal.drift))
+    x, y = x+off*math.cos(a), y+off*math.sin(a)
+    r = r+doubt
+  end
   local dx, dy = x-from.x, y-from.y
   local d = math.sqrt(dx*dx+dy*dy)
-  if d > 2*r then
+  if d > r+goal.radius then
     -- from the planet as it is seen to the ring
     love.graphics.setColor(c.red, c.green, c.blue, 0.5)
-    dx, dy = dx*r/d, dy*r/d
-    fx.dashed(from.x+dx-px, from.y+dy-py, x-dx-px, y-dy-py, 5/scale, 0)
+    dx, dy = dx/d, dy/d
+    fx.dashed(from.x+dx*goal.radius-px, from.y+dy*goal.radius-py, x-dx*r-px, y-dy*r-py, 5/scale, 0)
   end
-  if lock then
+  if doubt > 0 then
+    love.graphics.setColor(c.red, c.green, c.blue, 0.16)
+    love.graphics.circle('fill', x-px, y-py, r, 32)
+    love.graphics.setColor(c.red, c.green, c.blue, 0.7)
+    for i=0,7 do
+      local a = crt.time*0.4+i*math.pi/4
+      love.graphics.arc('line', 'open', x-px, y-py, r, a, a+0.4, 4)
+    end
+  elseif lock then
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.circle('line', x-px, y-py, r+(4+2*math.sin(crt.time*12))/scale, 20)
     love.graphics.setColor(c.red, c.green, c.blue, 0.45)
@@ -244,8 +266,8 @@ function Body:draw_preview(s, pos, scale)
     time = 1.2
   end
   local v = self:muzzle_speed(s, weapon)+self.speed
-  -- with delayed signals only radar knows where the enemy is right now
-  local blind = signal.speed and not radar and self.player or nil
+  -- with delayed signals only fire control knows where the enemy is right now
+  local blind = signal.speed and not (radar and self.player.precise) and self.player or nil
   local f = universe:forecast(time, 0.05)
   local it, hit, hx, hy = universe:trace(f, pos.x, pos.y, v.x, v.y, weapon.gravity or 1, blind)
   local px, py = self.position.x, self.position.y

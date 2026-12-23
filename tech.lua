@@ -1,6 +1,7 @@
 -- Technology tree of the campaign: three branches of four technologies, paid
 -- with tribute (one per medal). A technology needs the previous one of its
--- branch, or the one given by needs. Everything can be sold back at full price between missions.
+-- branch, or the one given by needs (an id, of any branch). Everything can be
+-- sold back at full price between missions.
 -- Technologies with a weapon add it to the arsenal; the others have an apply
 -- function, called on each planet of the player when a mission starts.
 tech = {}
@@ -15,8 +16,10 @@ tech.branches = {
   {name="ORDNANCE", {id="kinetic", name="Kinetic slug", weapon="kinetic", text="Tungsten at absurd speed. Hardly bends, and satellites rarely catch it."},
     {id="guided", name="Guided missile", weapon="guided", text="Steers to the nearest target ahead. It may still crash into what is in between."},
     {id="emp", name="EMP warhead", weapon="emp", text="Burns every enemy satellite nearby and blinds lasers for 12 seconds."},
-    {id="nuke", name="Nuclear warhead", weapon="nuke", text="Devastates everything in a wide radius. Everything includes you."}},
-  {name="DEFENCE", {id="radar", name="Radar", text="While aiming, a ring shows where the target will be when your shot gets there: it lights up on a hit. Warns of incoming shots.",
+    {id="nuke", name="Nuclear warhead", weapon="nuke", text="Devastates everything in a wide radius. Everything includes you."},
+    {id="firecontrol", name="Fire control", cost=5, needs="radar", text="Radar narrows old pictures down to an exact ring, which lights up when the shot will hit.",
+      apply=function(b) b.player.precise = true end}},
+  {name="DEFENCE", {id="radar", name="Radar", text="While aiming, radar marks where the target will be when your shot gets there. The older the picture, the wider the area. Warns of incoming shots.",
       apply=function(b) b.player.radar = true end},
     {id="network", name="Satellite network", text="Three more satellites around every planet, rebuilt twice as fast.",
       apply=function(b) local s = b.swarm; Swarm.n(b, (s and s.max or 0)+3, (s and s.rebuild or 22)/2) end},
@@ -24,7 +27,7 @@ tech.branches = {
       apply=function(b) Defence.add_laser(b, 6) end},
     {id="repair", name="Repair crews", text="Planets slowly heal during the battle.",
       apply=function(b) b.repair = 0.5 end},
-    {id="relay", name="Signal relays", cost=3, needs=1, text="Your outposts share what they see: each thing appears as recent as the closest one sees it.",
+    {id="relay", name="Signal relays", cost=3, needs="radar", text="Your outposts share what they see: each thing appears as recent as the closest one sees it, and radar areas shrink.",
       apply=function(b) b.player.relay = true end}},
   {name="EXOTIC", {id="drones", name="Attack drones", weapon="drones", text="Four hunters that clear the satellites, then dive on the planet."},
     {id="asteroid", name="Asteroid tug", weapon="asteroid", text="Hurls a rock that five satellites could not stop. Costs no rockets, but needs 20 seconds."},
@@ -37,9 +40,19 @@ function tech.cost(col, tier)
   return tech.branches[col][tier].cost or tech.costs[tier]
 end
 
--- tier of the technology it depends on, 0 for none
+-- the technology it depends on, nil for none
 local function needs(branch, tier)
-  return branch[tier].needs or tier-1
+  local id = branch[tier].needs
+  if id == nil then
+    return branch[tier-1]
+  end
+  for _,other in ipairs(tech.branches) do
+    for _,t in ipairs(other) do
+      if t.id == id then
+        return t
+      end
+    end
+  end
 end
 
 function tech.spent()
@@ -64,7 +77,7 @@ function tech.state(col, tier)
   local before = needs(branch, tier)
   if tech.owned[branch[tier].id] then
     return "owned"
-  elseif before > 0 and not tech.owned[branch[before].id] then
+  elseif before and not tech.owned[before.id] then
     return "locked"
   end
   return tech.tribute() >= tech.cost(col, tier) and "open" or "poor"
@@ -127,10 +140,13 @@ function tech.toggle(col, tier)
   local branch, state = tech.branches[col], tech.state(col, tier)
   if state == "owned" then
     tech.owned[branch[tier].id] = nil
-    for i=tier+1,#branch do
-      local before = needs(branch, i)
-      if before > 0 and not tech.owned[branch[before].id] then
-        tech.owned[branch[i].id] = nil
+    -- in order: only the last tiers depend on another branch
+    for _,other in ipairs(tech.branches) do
+      for i,t in ipairs(other) do
+        local before = needs(other, i)
+        if before and not tech.owned[before.id] then
+          tech.owned[t.id] = nil
+        end
       end
     end
     tech.check_loadout()
@@ -203,13 +219,13 @@ function tech.draw_text()
       end
       g.setColor(r, gr, b, 1)
       g.rectangle('line', x, y, box.w, box.h)
-      if needs(branch, tier) == tier-1 and tier > 1 then
+      if tier > 1 and needs(branch, tier) == branch[tier-1] then
         g.line(x+box.w/2, y, x+box.w/2, y-(box.dy-box.h))
       end
       if selected then
         g.setColor(1, 1, 1, 0.5+0.5*math.sin(crt.time*6))
         g.rectangle('line', x-3, y-3, box.w+6, box.h+6)
-        text = t.text.."  "..(state == "owned" and "ENTER : sell" or state == "locked" and "Needs "..branch[needs(branch, tier)].name or state == "open" and "ENTER : develop" or "Not enough tribute")
+        text = t.text.."  "..(state == "owned" and "ENTER : sell" or state == "locked" and "Needs "..needs(branch, tier).name or state == "open" and "ENTER : develop" or "Not enough tribute")
         g.setColor(r, gr, b, 1)
       end
       g.print(t.name, x+10, y+3)

@@ -16,11 +16,11 @@ Fifteen missions in three acts, with a decision before the end that leads to two
 
 ## Old light
 
-From The Pact on, distances are so large that news takes time to arrive. Everything is seen as it was when its light left: the farther it is from the selected outpost, the older the picture, and the number under a planet tells how old. Aim at where the target will be, not at where it appears. Each outpost sees a different reality, so changing planet (```tab```) changes what you know. Hits, sounds and victories are known only when their light arrives. With radar, a ring shows where the target will be when your shot gets there: bring the path onto the ring and release when it lights up. Also, signal relays let the outposts share what they see.
+From The Pact on, distances are so large that news takes time to arrive. Everything is seen as it was when its light left: the farther it is from the selected outpost, the older the picture, and the number under a planet tells how old. Aim at where the target will be, not at where it appears. Each outpost sees a different reality, so changing planet (```tab```) changes what you know. Hits, sounds and victories are known only when their light arrives. Radar marks the area where the target will be when your shot gets there, wider for older pictures. Fire control narrows it down to a ring: release when it lights up. Also, signal relays let the outposts share what they see.
 
 ## Technology
 
-Each medal brings one tribute, to spend on thirteen technologies in three branches: ordnance (kinetic slug, guided missile, EMP, nuke), defence (radar, satellite network, laser interceptor, repair crews, signal relays) and exotic (attack drones, asteroid tug, decoys, gravity well). They can be sold back at full price between missions. Up to four weapons can be taken into a battle.
+Each medal brings one tribute, to spend on fourteen technologies in three branches: ordnance (kinetic slug, guided missile, EMP, nuke, fire control), defence (radar, satellite network, laser interceptor, repair crews, signal relays) and exotic (attack drones, asteroid tug, decoys, gravity well). They can be sold back at full price between missions. Up to four weapons can be taken into a battle.
 
 ## Controls
 
