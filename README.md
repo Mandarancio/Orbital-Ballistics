@@ -24,7 +24,7 @@ Easy, Medium, Hard and Very hard, chosen in the main menu, for campaign and skir
 
 ## Technology
 
-Each medal brings one tribute, to spend on fourteen technologies in three branches: ordnance (kinetic slug, guided missile, EMP, nuke, fire control), defence (radar, satellite network, laser interceptor, repair crews, signal relays) and exotic (attack drones, asteroid tug, decoys, gravity well). They can be sold back at full price between missions. Up to four weapons can be taken into a battle.
+Each medal brings one tribute, to spend on fourteen technologies in three branches: ordnance (kinetic slug, guided missile, EMP, nuke, fire control), defence (radar, satellite network, laser interceptor, repair crews, signal relays) and exotic (attack drones, asteroid tug, decoys, gravity well). A whole campaign pays for about half of them, but they can be sold back at full price between missions. Up to four weapons can be taken into a battle.
 
 ## Controls
 

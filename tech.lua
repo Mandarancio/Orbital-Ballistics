@@ -8,7 +8,8 @@ tech = {}
 tech.owned = {}
 tech.loadout = {"standard"}   -- up to 4 weapons; the rocket always comes along
 tech.slots = 4
-tech.costs = {2, 3, 4, 6}
+-- a campaign yields up to 45 tribute, about half of what the whole tree costs
+tech.costs = {3, 5, 7, 10}
 tech.col, tech.row = 1, 1
 tech.rows = 5
 
@@ -16,8 +17,8 @@ tech.branches = {
   {name="ORDNANCE", {id="kinetic", name="Kinetic slug", weapon="kinetic", text="Tungsten at absurd speed. Hardly bends, and satellites rarely catch it."},
     {id="guided", name="Guided missile", weapon="guided", text="Steers to the nearest target ahead. It may still crash into what is in between."},
     {id="emp", name="EMP warhead", weapon="emp", text="Burns every enemy satellite nearby and blinds lasers for 12 seconds."},
-    {id="nuke", name="Nuclear warhead", cost=8, weapon="nuke", text="Devastates everything in a wide radius. Everything includes you."},
-    {id="firecontrol", name="Fire control", cost=5, needs="radar", text="Radar narrows old pictures down to an exact ring, which lights up when the shot will hit.",
+    {id="nuke", name="Nuclear warhead", cost=13, weapon="nuke", text="Devastates everything in a wide radius. Everything includes you."},
+    {id="firecontrol", name="Fire control", cost=9, needs="radar", text="Radar narrows old pictures down to an exact ring, which lights up when the shot will hit.",
       apply=function(b) b.player.precise = true end}},
   {name="DEFENCE", {id="radar", name="Radar", text="While aiming, radar marks where the target will be when your shot gets there. The older the picture, the wider the area. Warns of incoming shots.",
       apply=function(b) b.player.radar = true end},
@@ -27,7 +28,7 @@ tech.branches = {
       apply=function(b) Defence.add_laser(b, 6) end},
     {id="repair", name="Repair crews", text="Planets slowly heal during the battle.",
       apply=function(b) b.repair = 0.5 end},
-    {id="relay", name="Signal relays", cost=3, needs="radar", text="Your outposts share what they see: each thing appears as recent as the closest one sees it, and radar areas shrink.",
+    {id="relay", name="Signal relays", cost=5, needs="radar", text="Your outposts share what they see: each thing appears as recent as the closest one sees it, and radar areas shrink.",
       apply=function(b) b.player.relay = true end}},
   {name="EXOTIC", {id="drones", name="Attack drones", weapon="drones", text="Four hunters that clear the satellites, then dive on the planet."},
     {id="asteroid", name="Asteroid tug", weapon="asteroid", text="Hurls a rock that five satellites could not stop. Costs no rockets, but needs 20 seconds."},
@@ -135,20 +136,41 @@ function tech.toggle_weapon(weapon)
   campaign.save()
 end
 
+-- takes away a technology and those that depend on it
+function tech.remove(id)
+  tech.owned[id] = nil
+  -- in order: only the last tiers depend on another branch
+  for _,other in ipairs(tech.branches) do
+    for i,t in ipairs(other) do
+      local before = needs(other, i)
+      if before and not tech.owned[before.id] then
+        tech.owned[t.id] = nil
+      end
+    end
+  end
+end
+
+-- saves made with lower prices: gives back the most expensive technologies
+-- until the rest is paid for
+function tech.settle()
+  while tech.tribute() < 0 do
+    local id, cost = nil, 0
+    for col,branch in ipairs(tech.branches) do
+      for tier,t in ipairs(branch) do
+        if tech.owned[t.id] and tech.cost(col, tier) > cost then
+          id, cost = t.id, tech.cost(col, tier)
+        end
+      end
+    end
+    tech.remove(id)
+  end
+end
+
 -- buys a technology, or sells it together with those that depend on it
 function tech.toggle(col, tier)
   local branch, state = tech.branches[col], tech.state(col, tier)
   if state == "owned" then
-    tech.owned[branch[tier].id] = nil
-    -- in order: only the last tiers depend on another branch
-    for _,other in ipairs(tech.branches) do
-      for i,t in ipairs(other) do
-        local before = needs(other, i)
-        if before and not tech.owned[before.id] then
-          tech.owned[t.id] = nil
-        end
-      end
-    end
+    tech.remove(branch[tier].id)
     tech.check_loadout()
     audio.ui("back")
   elseif state == "open" then

@@ -439,9 +439,7 @@ function campaign.load()
       campaign.seen[a] = true
     end
   end
-  if tech.tribute() < 0 then
-    tech.owned = {}
-  end
+  tech.settle()
   tech.check_loadout()
   campaign.select_last()
 end
