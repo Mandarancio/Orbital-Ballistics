@@ -16,7 +16,7 @@ tech.branches = {
   {name="ORDNANCE", {id="kinetic", name="Kinetic slug", weapon="kinetic", text="Tungsten at absurd speed. Hardly bends, and satellites rarely catch it."},
     {id="guided", name="Guided missile", weapon="guided", text="Steers to the nearest target ahead. It may still crash into what is in between."},
     {id="emp", name="EMP warhead", weapon="emp", text="Burns every enemy satellite nearby and blinds lasers for 12 seconds."},
-    {id="nuke", name="Nuclear warhead", weapon="nuke", text="Devastates everything in a wide radius. Everything includes you."},
+    {id="nuke", name="Nuclear warhead", cost=8, weapon="nuke", text="Devastates everything in a wide radius. Everything includes you."},
     {id="firecontrol", name="Fire control", cost=5, needs="radar", text="Radar narrows old pictures down to an exact ring, which lights up when the shot will hit.",
       apply=function(b) b.player.precise = true end}},
   {name="DEFENCE", {id="radar", name="Radar", text="While aiming, radar marks where the target will be when your shot gets there. The older the picture, the wider the area. Warns of incoming shots.",

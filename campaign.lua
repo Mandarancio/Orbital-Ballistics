@@ -27,7 +27,6 @@ campaign.progress = {}     -- by mission id
 campaign.seen = {}         -- story pages already shown
 campaign.path = nil
 campaign.view = "list"     -- or "story", "choice", "tech"
-campaign.save_file = "empire.txt"
 
 campaign.acts = {"I - ORDER", "II - THE WATER TAX", "III - REBELLION"}
 
@@ -425,7 +424,7 @@ function campaign.load()
       techs[t.id] = true
     end
   end
-  for line in (love.filesystem.read(campaign.save_file) or ""):gmatch("[^\n]+") do
+  for line in (love.filesystem.read(difficulty.get().save) or ""):gmatch("[^\n]+") do
     local word, a, b, c = line:match("^(%S+) (%S+) ?(%S*) ?(%S*)")
     local medals, best = tonumber(b), tonumber(c)
     if word == "mission" and known[a] and medals and best and medals >= 1 and medals <= 3 then
@@ -476,7 +475,7 @@ function campaign.save()
   if campaign.path then
     add("path", campaign.path)
   end
-  local ok, err = love.filesystem.write(campaign.save_file, table.concat(lines, "\n").."\n")
+  local ok, err = love.filesystem.write(difficulty.get().save, table.concat(lines, "\n").."\n")
   if not ok then
     print("could not save progress: "..tostring(err))
   end
@@ -652,7 +651,7 @@ function campaign:draw_list()
   local list = self.list()
   g.setFont(bigFont)
   g.setColor(0, 1, 0, 1)
-  g.print("CAMPAIGN", row.x, 52)
+  g.print("CAMPAIGN - "..difficulty.get().name:upper(), row.x, 52)
   g.setFont(smallFont)
   g.setColor(0.5, 0.7, 0.5, 1)
   g.print("ESC : back", 640, 54)

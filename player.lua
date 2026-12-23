@@ -97,6 +97,9 @@ end
 
 function PlayerAI:update(dt)
   self.t = self.t +dt
+  if self.volley and #self.volley > 0 then
+    return self:update_volley()
+  end
   if self.config.passive or self.t < self.next_shot then
     return nil
   end
@@ -110,14 +113,52 @@ function PlayerAI:update(dt)
   if target == nil then
     return nil
   end
+  local r = self:fire(o, target)
+  if r then
+    local wait = self.config.interval
+    self.next_shot = self.t+wait[1]+wait[2]*math.random()
+    self:call_volley(o, target)
+  end
+  return r
+end
+
+function PlayerAI:fire(o, target)
   local weapon = self:select_weapon(o, target)
   local v = self:find_shot(o, target, weapons[weapon])
-  if v == nil then
+  return v and o:launch(v.x, v.y, weapon)
+end
+
+-- other planets join in on the same target, one shortly after the other
+function PlayerAI:call_volley(o, target)
+  local free = {}
+  for _,p in ipairs(self.bodies) do
+    if p ~= o and p.points > 0 and p.rockets > 0 then
+      table.insert(free, math.random(#free+1), p)
+    end
+  end
+  -- fair play: volleys grow during the battle, and are small against a few planets,
+  -- never against a lone one
+  local targets = 0
+  for _,p in ipairs(self.enemy.bodies) do
+    targets = targets+(p.points > 0 and 1 or 0)
+  end
+  local size = math.min(self.config.volley or 1, 1+math.floor(self.t/15), targets > 1 and targets+1 or 1)
+  self.volley = {target=target, t=self.t+0.4}
+  for i=1,math.min(#free, size-1) do
+    self.volley[i] = free[i]
+  end
+end
+
+function PlayerAI:update_volley()
+  local v = self.volley
+  if self.t < v.t then
     return nil
   end
-  local wait = self.config.interval
-  self.next_shot = self.t+wait[1]+wait[2]*math.random()
-  return o:launch(v.x, v.y, weapon)
+  v.t = self.t+0.4
+  local o = table.remove(v)
+  if o.points > 0 and o.rockets > 0 and v.target.points > 0 then
+    return self:fire(o, v.target)
+  end
 end
 
 function PlayerAI:select_weapon(o, target)
@@ -217,18 +258,24 @@ end
 
 -- usually the nearest planet, half of the time the escorted one if there is any
 function PlayerAI:select_target(o)
-  local alive, nearest, d = {}, nil, nil
+  local alive, nearest, d, weakest = {}, nil, nil, nil
   for _,p in ipairs(self.enemy.bodies) do
     if p.points > 0 then
       if p.vip and math.random() < 0.5 then
         return p
       end
       alive[#alive+1] = p
+      if weakest == nil or p.points*p.armor < weakest.points*weakest.armor then
+        weakest = p
+      end
       local vd = (o.position-p.position):mod2()
       if nearest == nil or vd < d then
         nearest, d = p, vd
       end
     end
+  end
+  if weakest and math.random() < (self.config.focus or 0) then
+    return weakest
   end
   if #alive > 0 and math.random() < 0.35 then
     return alive[math.random(#alive)]

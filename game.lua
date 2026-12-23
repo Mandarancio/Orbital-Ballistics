@@ -6,6 +6,7 @@ require("fx")
 require("swarm")
 require("grid")
 require("tech")
+require("difficulty")
 
 Game  = {}
 Game.__index = Game
@@ -211,7 +212,7 @@ end
 function Game:init()
   local system = nil
   -- skirmish settings
-  local ai = {error=0.13, interval={3.5,2}, weapons=weapon_order}
+  local ai = difficulty.commander({error=0.13, interval={3.5,2}, weapons=weapon_order})
   if self.mission then
     local m = self.mission
     system = self:mission_system(m)
@@ -221,10 +222,11 @@ function Game:init()
         first = b
       end
     end
-    self.storm = m.storm and {t=0, sent=0}
+    self.storm = m.storm and {t=0, sent=0, plan=difficulty.storm(m.storm)}
     self.player = Player.n(m.you or "Empire", system.player, first)
     tech.apply(self.player)
-    self.ai = PlayerAI.n("AI", system.ai, system.ai[1], self.player, m.ai)
+    self.ai = PlayerAI.n("AI", system.ai, system.ai[1], self.player, difficulty.commander(m.ai, m.act))
+    difficulty.fortify(system.ai)
     self.scale = self.mission.scale or self.scale
   elseif self.player_center then
     system = self:generate_system(self.n_player, self.n_ai, self.sun)
@@ -241,6 +243,7 @@ function Game:init()
         Swarm.n(p, 3, 20)
       end
     end
+    difficulty.fortify(self.ai.bodies)
   end
   for _,p in pairs(system.bodies) do
     universe.bodies[#universe.bodies+1]=p
@@ -408,7 +411,7 @@ function Game:draw_objective()
     local left = math.max(0, math.ceil(m.time-self.time))
     s = string.format("Survive %d:%02d", math.floor(left/60), left%60)
   elseif self.storm then
-    s = string.format("Earth %d%%   Asteroids %d", self:vip().points, m.storm.count-self.storm.sent+#self:asteroids())
+    s = string.format("Earth %d%%   Asteroids %d", self:vip().points, self.storm.plan.count-self.storm.sent+#self:asteroids())
     self:draw_storm()
   end
   love.graphics.setFont(smallFont)
@@ -559,7 +562,7 @@ end
 
 -- asteroids falling on the vip planet, one after the other
 function Game:update_storm(dt)
-  local s, m = self.storm, self.mission.storm
+  local s, m = self.storm, self.storm.plan
   s.t = s.t+dt
   local progress = s.sent/m.count
   -- the pace grows during the attack
@@ -650,7 +653,7 @@ function Game:check_end()
     elseif self:vip() and self:vip().points <= 0 then
       self:finish(false)
       return
-    elseif self.storm and self.storm.sent >= m.storm.count and #self:asteroids() == 0 then
+    elseif self.storm and self.storm.sent >= self.storm.plan.count and #self:asteroids() == 0 then
       self:finish(true)
     end
     if m.no_reload and not self.gameover and self:out_of_rockets() then

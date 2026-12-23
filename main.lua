@@ -51,6 +51,8 @@ function love.load()
   screen.cx = screen.w/2
   screen.cy = screen.h/2
   menu = Menu.new()
+  love.filesystem.setIdentity("planetary-ballistics")
+  difficulty.load()
   campaign.load()
   audio.init()
   help = Help.new({{"ESC", "Pause game"}, {"TAB","Change planet"}, {"I", "Zoom In"}, {"O", "Zoom Out"}, {"1-4", "Select weapon"}, {"R", "Toggle retro shader"}, {"M/S", "Toggle music / sounds"}})

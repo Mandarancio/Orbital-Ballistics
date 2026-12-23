@@ -23,7 +23,7 @@ weapons = {
   kinetic = {name="Slug", info="1 rocket, very fast, flies straight", damage=16, speed=2, cost=1, armor=1, size=0.8, gravity=0.12, shape="slug"},
   guided = {name="Guided", info="2 rockets, steers to its target", damage=26, speed=0.8, cost=2, armor=1, size=1.1, gravity=0.35, turn=1.5},
   emp = {name="EMP", info="2 rockets, disables defences", damage=5, speed=0.9, cost=2, armor=2, size=1.2, blast="emp", radius=120, force=12},
-  nuke = {name="Nuke", info="4 rockets, huge blast, hurts you too", damage=70, speed=0.8, cost=4, armor=2, size=2, blast="nuke", radius=170, force=80},
+  nuke = {name="Nuke", info="6 rockets, huge blast, hurts you too", damage=70, speed=0.8, cost=6, armor=2, size=2, blast="nuke", radius=170, force=80},
   drones = {name="Drones", info="3 rockets, 4 hunting drones", damage=20, speed=0.8, cost=3, armor=1, size=1.4, split=12, into="drone", count=4, spread=0.35},
   asteroid = {name="Asteroid", info="free every 20 s, hard to stop", damage=35, speed=0.55, cost=0, armor=5, size=1, cooldown=20, hit_radius=9, shape="rock"},
   well = {name="Well", info="3 rockets, bends every shot nearby", damage=5, speed=0.6, cost=3, armor=2, size=1.2, split=70, deploy=true},
@@ -482,7 +482,7 @@ end
 
 function Body:itinerary(old, dt)
   if self.reload and self.rockets<self.max_rockets then
-    self.create = self.create+dt*ticks_per_second
+    self.create = self.create+dt*ticks_per_second*(self.reload_rate or 1)
     if self.create >= reload_ticks then
       self.create = 0
       self.rockets = self.rockets+1

@@ -11,10 +11,10 @@ function Menu.new()
   setmetatable(m,Menu)
   m.logo = love.graphics.newImage("logo_nobg.png")
   m.selected = 1
-  m.items = {'Campaign', 'Skirmish: Planets', 'Skirmish: Solar', 'Commands', 'Quit'}
+  m.items = {'Campaign', 'Skirmish: Planets', 'Skirmish: Solar', 'Difficulty', 'Commands', 'Quit'}
   m.y = 235
-  m.step = 63
-  m.rh = 44
+  m.step = 54
+  m.rh = 40
   m.bodies = {}
   m.G = 1e-11
   m.r = Vec2D.null()
@@ -110,6 +110,9 @@ function Menu:draw_text()
     end
 
     local string = self.items[i]
+    if string == 'Difficulty' then
+      string = '< Difficulty: '..difficulty.get().name..' >'
+    end
     local fw = bigFont:getWidth(string)
     love.graphics.rectangle('line', screen.cx-rw/2, y,rw, rh)
     love.graphics.print(string, screen.cx-fw/2, y+rh/2-fh/2)
@@ -120,7 +123,9 @@ end
 
 function Menu:exec(value)
   audio.ui("select")
-  if value == 1 then
+  if value == 4 then
+    difficulty.change(1)
+  elseif value == 1 then
     campaign.enter()
   elseif value == 2 then
     game =  Game.new("Player",2,3,true, false)
@@ -128,9 +133,9 @@ function Menu:exec(value)
   elseif value == 3 then
     game = Game.new("Player",4,4,true, true)
     in_game = status.game
-  elseif value == 4 then
-    in_game = status.help
   elseif value == 5 then
+    in_game = status.help
+  elseif value == 6 then
     love.event.quit()
   end
 end
@@ -162,6 +167,9 @@ function Menu:keypressed(key)
     audio.ui("move")
   elseif key == 'up' then
     self.selected = ((self.selected - 2)% N) + 1 
+    audio.ui("move")
+  elseif (key == 'left' or key == 'right') and self.items[self.selected] == 'Difficulty' then
+    difficulty.change(key == 'left' and -1 or 1)
     audio.ui("move")
   elseif key == 'return' then
     self:exec(self.selected)
