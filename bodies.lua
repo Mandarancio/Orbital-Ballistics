@@ -14,7 +14,8 @@ reload_ticks = 360
 -- satellites it takes to stop it. Optional: gravity (how much it feels, default
 -- 1), turn (homing, radians/s), split (delay in ticks before it is replaced by
 -- count times into, or deploys a gravity well), blast ("nuke" or "emp", with
--- radius and force), cooldown (seconds), life (ticks), hit_radius, shape
+-- radius and force), cooldown (seconds), life (ticks), hit_radius, shape,
+-- cold (homing weapons see it only from this distance)
 weapons = {
   standard = {name="Rocket", info="1 rocket", damage=20, speed=1, cost=1, armor=1, size=1},
   cluster = {name="Cluster", info="2 rockets, splits in 5", damage=20, speed=0.9, cost=2, armor=1, size=1.2, split=50, into="bomblet", count=5, spread=0.09},
@@ -28,8 +29,8 @@ weapons = {
   well = {name="Well", info="3 rockets, bends every shot nearby", damage=5, speed=0.6, cost=3, armor=2, size=1.2, split=70, deploy=true},
   -- not launched by players
   bomblet = {name="Bomblet", damage=10, speed=1, cost=0, armor=1, size=0.6},
-  drone = {name="Drone", damage=9, speed=1, cost=0, armor=1, size=0.6, gravity=0.1, turn=2.6, hunts=true},
-  storm = {name="Asteroid", damage=40, speed=1, cost=0, armor=2, size=1.3, life=6000, hit_radius=13, shape="rock"}
+  drone = {name="Drone", damage=9, speed=1, cost=0, armor=0.5, size=0.6, gravity=0.1, turn=2.6, hunts=true},
+  storm = {name="Asteroid", damage=40, speed=1, cost=0, armor=2, size=1.3, life=6000, hit_radius=13, shape="rock", cold=110}
 }
 weapon_order = {"standard", "cluster", "heavy"}
 
@@ -270,7 +271,10 @@ end
 function Body:draw_preview(s, pos, scale)
   local weapon, radar = weapons[self.player.weapon], self.player.radar
   local time = radar and 8 or 3
-  if weapon.turn or weapon.split then
+  if weapon.turn and game.storm then
+    -- flies straight until it is close to an asteroid
+    time = math.min(time, 5)
+  elseif weapon.turn or weapon.split then
     time = 1.2
   end
   local v = self:muzzle_speed(s, weapon)+self.speed
@@ -612,8 +616,10 @@ function Rocket:find_goal()
     if enemy and not b.to_remove then
       local dx, dy = b.position.x-self.position.x, b.position.y-self.position.y
       local d = math.sqrt(dx*dx+dy*dy)
+      -- cold rocks are only seen from close by
+      local cold = kind == Rocket and b.weapon.cold
       local s = d*(1.6-(dx*vx+dy*vy)/(d*vm))
-      if best == nil or s < score then
+      if (best == nil or s < score) and not (cold and d > cold) then
         best, score = b, s
       end
     end

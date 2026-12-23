@@ -259,7 +259,7 @@ campaign.missions = {
   {
     id="fall", signal=450, act=3, name="The Long Fall", goal="storm", par=200, music="tense",
     storm={count=22, every=5.2, distance=950, speed=58},
-    brief={"The miners have turned their tugs", "around. Asteroids are falling on", "Earth, dozens of them.", "", "Earth cannot shoot. Your outposts", "can: switch with TAB, and cover", "every direction. Arrows show what", "you do not see yet."},
+    brief={"The miners have turned their tugs", "around. Asteroids are falling on", "Earth, and Earth cannot shoot.", "", "Cover all sides: TAB switches", "outpost, arrows show what comes.", "Rock is cold: guided weapons and", "drones lock on only from close by."},
     after={"Earth looked up, for the first time.", "Panic. Then a vote, for Directive 13."},
     ai={passive=true},
     bodies={
