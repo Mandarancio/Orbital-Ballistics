@@ -200,8 +200,8 @@ end
 
 -- playback ------------------------------------------------------------------
 
-function audio.init()
-  audio.data, audio.pool, audio.last, audio.music = {}, {}, {}, {}
+-- calls add(name, sound data, is it a song) for every sound
+function audio.synthesize(add)
   for name,e in pairs(effects) do
     local len = 0
     for _,o in ipairs(e) do
@@ -211,14 +211,42 @@ function audio.init()
     for _,o in ipairs(e) do
       tone(b, o)
     end
-    audio.data[name] = to_sound_data(b, e.peak)
-    audio.pool[name] = {love.audio.newSource(audio.data[name])}
+    add(name, to_sound_data(b, e.peak))
   end
-  for name,s in pairs(songs) do
-    audio.data["music_"..name] = render_song(s)
-    local source = love.audio.newSource(audio.data["music_"..name])
+  -- the first one to be heard comes first
+  for _,name in ipairs({"menu", "battle", "tense"}) do
+    add(name, render_song(songs[name]), true)
+  end
+end
+
+local function add(name, data, song)
+  if song then
+    audio.data["music_"..name] = data
+    local source = love.audio.newSource(data)
     source:setLooping(true)
     audio.music[name] = {source=source, level=0}
+  else
+    audio.data[name] = data
+    audio.pool[name] = {love.audio.newSource(data)}
+  end
+end
+
+-- on phones it takes seconds (LÖVE has no Lua compiler there): it is done in the
+-- background, and sounds are heard as soon as they are ready
+local worker = [[
+require("love.sound")
+require("love.math")
+require("audio")
+audio.synthesize(function(...) love.thread.getChannel("audio"):push({...}) end)
+]]
+
+function audio.init()
+  audio.data, audio.pool, audio.last, audio.music = {}, {}, {}, {}
+  if touch.enabled then
+    audio.thread = love.thread.newThread(worker)
+    audio.thread:start()
+  else
+    audio.synthesize(add)
   end
   local saved = love.filesystem.read(audio.settings_file) or ""
   audio.music_on = not saved:find("music off")
@@ -228,7 +256,7 @@ end
 
 -- pan goes from -1 (left) to 1 (right)
 function audio.play(name, volume, pan, steady)
-  if not audio.ready or not audio.sound_on then
+  if not audio.ready or not audio.sound_on or not audio.pool[name] then
     return
   end
   local now = love.timer.getTime()
@@ -287,9 +315,20 @@ function audio.wanted_song()
   return game.mission and game.mission.music or "battle", game.in_pause and 0.35 or 1
 end
 
+function audio.suspend(on)
+  audio.suspended = on
+  if on then
+    love.audio.pause()
+  end
+end
+
 function audio.update(dt)
-  if not audio.ready then
+  if not audio.ready or audio.suspended then
     return
+  end
+  local made = audio.thread and love.thread.getChannel("audio"):pop()
+  if made then
+    add(made[1], made[2], made[3])
   end
   local song, level = audio.wanted_song()
   for name,m in pairs(audio.music) do

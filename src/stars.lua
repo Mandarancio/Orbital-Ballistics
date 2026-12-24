@@ -4,20 +4,21 @@ stars.shader = nil
 stars.tex = nil
 
 local stars_source = [[
-extern number time;
+extern LOVE_HIGHP_OR_MEDIUMP number time;
 extern number density;
 
-float hash(vec2 p) {
+// with fewer digits, as phones do by default, the stars would vanish
+LOVE_HIGHP_OR_MEDIUMP float hash(LOVE_HIGHP_OR_MEDIUMP vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
 }
 
 vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
-  vec2 g = screen_coords / 9.0;
-  vec2 cell = floor(g);
-  vec2 f = fract(g) - 0.5;
-  float h = hash(cell);
+  LOVE_HIGHP_OR_MEDIUMP vec2 g = screen_coords / 9.0;
+  LOVE_HIGHP_OR_MEDIUMP vec2 cell = floor(g);
+  LOVE_HIGHP_OR_MEDIUMP vec2 f = fract(g) - 0.5;
+  LOVE_HIGHP_OR_MEDIUMP float h = hash(cell);
   vec3 col = vec3(0.0);
   if (h > 1.0 - density) {
     float hx = hash(cell + 7.13);

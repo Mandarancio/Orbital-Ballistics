@@ -511,6 +511,7 @@ end
 function campaign.enter()
   in_game = status.campaign
   campaign.view = "list"
+  campaign.show_selected()
   local function due(id, condition)
     if condition and not campaign.seen[id] and campaign.view == "list" then
       campaign.view = "story"
@@ -558,6 +559,32 @@ local launch = {x=400, y=486, w=165, h=40}
 local research = {x=577, y=486, w=165, h=40}
 local obey = {x=120, y=420, w=260, h=48}
 local refuse = {x=420, y=420, w=260, h=48}
+-- where the texts are
+local info = {title=52, name=26, goal=54, brief=100, line=22, board=288, best=334, width=345, medal=6}
+local page_at = {x=90, title=90, y=135, line=24, more=480}
+-- touch only: the list has fewer, taller rows and scrolls
+local rows = 100
+local back = {x=860, y=24, w=170, h=60}
+local decision = {x=530, y=24, w=310, h=60}
+campaign.first = 1
+campaign.drag = nil
+
+function campaign.touch_layout()
+  row = {x=40, y=104, w=450, h=58, step=68}
+  rows = 7
+  launch = {x=530, y=494, w=245, h=82}
+  research = {x=785, y=494, w=245, h=82}
+  obey = {x=133, y=490, w=390, h=86}
+  refuse = {x=543, y=490, w=390, h=86}
+  info = {title=42, name=28, goal=60, brief=96, line=26, board=310, best=360, width=500, medal=9}
+  page_at = {x=90, title=50, y=105, line=32, more=520}
+end
+
+-- keeps the selected mission in view
+function campaign.show_selected()
+  local last = math.max(1, #campaign.list()-rows+1)
+  campaign.first = math.max(math.min(campaign.first, campaign.selected, last), campaign.selected-rows+1, 1)
+end
 
 function campaign.draw_medals(n, x, y, size)
   for i=1,3 do
@@ -600,12 +627,12 @@ function campaign.draw_page(page)
   local g = love.graphics
   g.setFont(bigFont)
   g.setColor(1, 0.85, 0.3, 1)
-  g.print(page.title, 90, 90)
+  g.print(page.title, page_at.x, page_at.title)
   g.setFont(smallFont)
   g.setColor(0.75, 0.95, 0.75, 1)
   local left = math.floor(campaign.typed)
   for i,line in ipairs(page.lines) do
-    g.print(line:sub(1, math.max(0, left)), 90, 135+(i-1)*24)
+    g.print(line:sub(1, math.max(0, left)), page_at.x, page_at.y+(i-1)*page_at.line)
     left = left-#line
   end
   return left >= 0
@@ -627,12 +654,18 @@ function campaign:update(dt)
 end
 
 function campaign:draw_text()
+  love.graphics.translate(screen.ox, screen.oy)
+  self:draw_view()
+  love.graphics.translate(-screen.ox, -screen.oy)
+end
+
+function campaign:draw_view()
   if self.view == "tech" then
     tech.draw_text()
   elseif self.view == "story" then
     if self.draw_page(self.stories[self.story]) then
       love.graphics.setColor(0.2, 1, 0.2, 0.6+0.4*math.sin(crt.time*5))
-      love.graphics.print("ENTER : continue", 90, 480)
+      love.graphics.print(touch.enabled and "TAP : continue" or "ENTER : continue", page_at.x, page_at.more)
     end
   elseif self.view == "choice" then
     if self.draw_page(self.choice) then
@@ -649,12 +682,19 @@ function campaign:draw_list()
   local list = self.list()
   g.setFont(bigFont)
   g.setColor(0, 1, 0, 1)
-  g.print("CAMPAIGN - "..difficulty.get().name:upper(), row.x, 52)
+  g.print("CAMPAIGN - "..difficulty.get().name:upper(), row.x, info.title)
   g.setFont(smallFont)
   g.setColor(0.5, 0.7, 0.5, 1)
-  g.print("ESC : back", 640, 54)
-  for i,m in ipairs(list) do
-    local y = row.y+(i-1)*row.step
+  if touch.enabled then
+    touch.draw_button(back, "BACK")
+    self:draw_scroll(#list)
+  else
+    g.print("ESC : back", 640, 54)
+  end
+  g.setFont(smallFont)
+  for i=self.first,math.min(#list, self.first+rows-1) do
+    local m = list[i]
+    local y = row.y+(i-self.first)*row.step
     local open = self.unlocked(i)
     if i == self.selected then
       g.setColor(0, 0.8, 0, 0.18)
@@ -666,10 +706,10 @@ function campaign:draw_list()
       g.setColor(0.3, 0.35, 0.3, 1)
     end
     g.rectangle('line', row.x, y, row.w, row.h)
-    g.print(string.format("%2d. %s", i, open and m.name or "- locked -"), row.x+8, y+4)
+    g.print(string.format("%2d. %s", i, open and m.name or "- locked -"), row.x+8, y+(touch.enabled and (row.h-smallFont:getHeight())/2 or 4))
     if open then
       local p = self.progress[m.id]
-      self.draw_medals(p and p.medals or 0, row.x+row.w-48, y+row.h/2, 6)
+      self.draw_medals(p and p.medals or 0, row.x+row.w-8*info.medal, y+row.h/2, info.medal)
     end
   end
 
@@ -679,33 +719,52 @@ function campaign:draw_list()
   g.print("ACT "..self.acts[m.act], x, y)
   g.setFont(bigFont)
   g.setColor(0.2, 1, 0.2, 1)
-  g.print(m.name, x, y+26)
+  g.print(m.name, x, y+info.name)
   g.setFont(smallFont)
   g.setColor(1, 0.85, 0.3, 1)
-  g.printf(self.goal_text(m), x, y+54, 345)
+  g.printf(self.goal_text(m), x, y+info.goal, info.width)
   g.setColor(0.8, 0.9, 0.8, 1)
   for i,line in ipairs(m.brief) do
-    g.print(line, x, y+100+(i-1)*22)
+    g.print(touch.text(line), x, y+info.brief+(i-1)*info.line)
   end
   g.setColor(0.5, 0.8, 0.5, 1)
   local names = {}
   for i,w in ipairs(tech.loadout) do
     names[i] = weapons[w].name
   end
-  g.printf("On board: "..table.concat(names, ", "), x, y+288, 345)
+  g.printf("On board: "..table.concat(names, ", "), x, y+info.board, info.width)
   local p = self.progress[m.id]
-  g.print((p and "Best "..p.best or "Not won yet").."   Silver "..self.silver.."  Gold "..self.gold, x, y+334)
+  g.print((p and "Best "..p.best or "Not won yet").."   Silver "..self.silver.."  Gold "..self.gold, x, y+info.best)
   if self.path and self.selected > #self.missions then
-    g.setColor(1, 0.85, 0.3, 1)
-    g.print("C : change your decision", x, y+358)
+    if touch.enabled then
+      touch.draw_button(decision, "CHANGE DECISION")
+    else
+      g.setColor(1, 0.85, 0.3, 1)
+      g.print("C : change your decision", x, y+358)
+    end
+  end
+  local tribute = tech.tribute()
+  if touch.enabled then
+    draw_button(launch, "LAUNCH", true)
+    draw_button(research, "TECHNOLOGY"..(tribute > 0 and " ("..tribute..")" or ""), false)
+    return
   end
   draw_button(launch, "LAUNCH (ENTER)", true)
   draw_button(research, "TECHNOLOGY (T)", false)
-  local tribute = tech.tribute()
   if tribute > 0 then
     g.setColor(1, 0.85, 0.3, 1)
     g.print("Tribute: "..tribute, research.x+30, research.y+46)
   end
+end
+
+-- a bar beside the list shows which part of it is in view
+function campaign:draw_scroll(count)
+  local g = love.graphics
+  local h = rows*row.step-(row.step-row.h)
+  g.setColor(0.2, 0.4, 0.2, 1)
+  g.rectangle('line', row.x+row.w+10, row.y, 8, h)
+  g.setColor(0.4, 1, 0.4, 1)
+  g.rectangle('fill', row.x+row.w+10, row.y+h*(self.first-1)/count, 8, h*math.min(1, rows/count))
 end
 
 function campaign.dismiss_story()
@@ -783,15 +842,43 @@ function campaign:launch_or_choose()
   end
 end
 
-local function inside(r, x, y)
-  return x >= r.x and x <= r.x+r.w and y >= r.y and y <= r.y+r.h
+local inside = touch.inside
+
+function campaign:select_at(x, y)
+  for i=self.first,math.min(#self.list(), self.first+rows-1) do
+    if inside({x=row.x, y=row.y+(i-self.first)*row.step, w=row.w, h=row.h}, x, y) and self.unlocked(i) then
+      self.selected = i
+      audio.ui("move")
+    end
+  end
+end
+
+-- touch: dragging scrolls the list, a tap selects
+function campaign:mousemoved(x, y)
+  local d = self.drag
+  if d then
+    local steps = math.floor((d.y-y+screen.oy)/row.step+0.5)
+    d.moved = d.moved or math.abs(d.y-y+screen.oy) > 15
+    self.first = math.max(1, math.min(#self.list()-rows+1, d.first+steps))
+  end
+end
+
+function campaign:mousereleased(x, y, b)
+  local d = self.drag
+  self.drag = nil
+  if d and not d.moved and self.view == "list" then
+    self:select_at(x-screen.ox, y-screen.oy)
+  end
 end
 
 function campaign:mousepressed(x, y, b)
   if b ~= 1 then
     return
   end
-  if self.view == "story" then
+  x, y = x-screen.ox, y-screen.oy
+  if touch.enabled and (self.view == "list" or self.view == "tech") and inside(back, x, y) then
+    self:keypressed('escape')
+  elseif self.view == "story" then
     self.dismiss_story()
   elseif self.view == "choice" then
     local done, total = self.page_done()
@@ -803,7 +890,7 @@ function campaign:mousepressed(x, y, b)
       self.choose("refuse")
     end
   elseif self.view == "tech" then
-    if y < 80 and x > 620 then
+    if y < 80 and x > 620 and not touch.enabled then
       self.view = "list"
       audio.ui("back")
     else
@@ -813,12 +900,13 @@ function campaign:mousepressed(x, y, b)
     self:launch_or_choose()
   elseif inside(research, x, y) then
     self:open_tech()
-  else
-    for i=1,#self.list() do
-      if inside({x=row.x, y=row.y+(i-1)*row.step, w=row.w, h=row.h}, x, y) and self.unlocked(i) then
-        self.selected = i
-        audio.ui("move")
-      end
+  elseif touch.enabled then
+    if self.path and self.selected > #self.missions and inside(decision, x, y) then
+      self.open_choice()
+    elseif x < row.x+row.w+30 then
+      self.drag = {y=y, first=self.first}
     end
+  else
+    self:select_at(x, y)
   end
 end

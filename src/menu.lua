@@ -80,24 +80,30 @@ function Menu:draw()
   love.graphics.pop()
 end
 
+-- touch: two columns of large buttons
+function Menu:rect(i)
+  if touch.enabled then
+    return screen.cx+((i-1)%2 == 0 and -430 or 10), screen.oy+240+math.floor((i-1)/2)*104, 420, 84
+  end
+  return screen.cx-150, self.y+(i-1)*self.step, 300, self.rh
+end
+
 function Menu:draw_text()
   -- here and not in draw: the pixelation would make it hard to read
   love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(self.logo,0,0)
+  love.graphics.draw(self.logo, screen.cx-400, screen.oy)
   love.graphics.setColor(0, 1, 0, 1)
   love.graphics.setFont(bigFont)
   local fh = bigFont:getHeight()
-  local y = self.y
-  local rh = self.rh
-  local rw = 300
   for i=1,#self.items do
+    local x, y, rw, rh = self:rect(i)
     if i == self.selected then
       -- pulsing brackets around the selected item
       local pulse = 0.5+0.5*math.sin(crt.time*5)
       local d = 6+4*pulse
-      local x0, y0, x1, y1 = screen.cx-rw/2-d, y-d, screen.cx+rw/2+d, y+rh+d
+      local x0, y0, x1, y1 = x-d, y-d, x+rw+d, y+rh+d
       love.graphics.setColor(0, 0.6+0.4*pulse, 0, 0.15)
-      love.graphics.rectangle('fill', screen.cx-rw/2, y, rw, rh)
+      love.graphics.rectangle('fill', x, y, rw, rh)
       love.graphics.setColor(0, 1, 0, 0.5+0.5*pulse)
       love.graphics.setLineWidth(2)
       love.graphics.line(x0, y0+12, x0, y0, x0+12, y0)
@@ -113,12 +119,12 @@ function Menu:draw_text()
     local string = self.items[i]
     if string == 'Difficulty' then
       string = '< Difficulty: '..difficulty.get().name..' >'
+    elseif string == 'Commands' and touch.enabled then
+      string = 'Help and options'
     end
     local fw = bigFont:getWidth(string)
-    love.graphics.rectangle('line', screen.cx-rw/2, y,rw, rh)
-    love.graphics.print(string, screen.cx-fw/2, y+rh/2-fh/2)
-    y = y+self.step
-
+    love.graphics.rectangle('line', x, y, rw, rh)
+    love.graphics.print(string, x+rw/2-fw/2, y+rh/2-fh/2)
   end
 end
 
@@ -145,18 +151,12 @@ function Menu:mousepressed(x,y, button)
   if button~=1 then
     return
   end
-  x = x-screen.cx
-
-  if x>=-150 and x<=150 then
-    local ry = self.y
-
-    for i=1,#self.items do
-      if y>=ry and y<=ry+self.rh then
-        self.selected = i
-        self:exec(i)
-        return
-      end
-      ry = ry+self.step
+  for i=1,#self.items do
+    local rx, ry, rw, rh = self:rect(i)
+    if x>=rx and x<=rx+rw and y>=ry and y<=ry+rh then
+      self.selected = i
+      self:exec(i)
+      return
     end
   end
 end

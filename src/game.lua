@@ -264,7 +264,18 @@ end
 
 -- offset of a screen point from the selected planet, in screen pixels
 function Game:aim(x, y)
-  return x-screen.cx+self.cam_offset.x*self.scale, y-screen.cy+self.cam_offset.y*self.scale
+  x, y = x-screen.cx+self.cam_offset.x*self.scale, y-screen.cy+self.cam_offset.y*self.scale
+  if touch.enabled then
+    -- full power is always at the same distance, large enough for a finger, which
+    -- this way doesn't cover the mark either
+    local k = max_rocket_speed*self.scale/touch.full
+    return x*k, y*k
+  end
+  return x, y
+end
+
+function Game:zoom(scale)
+  self.target_scale = math.max(1/32, math.min(4, scale))
 end
 
 -- call right after the selected planet may have changed, so the view doesn't jump
@@ -278,6 +289,9 @@ end
 
 function Game:update_camera(dt)
   self:retarget()
+  if self.held then
+    self:zoom(self.target_scale*math.exp((self.held == "zoom_in" and 1.4 or -1.4)*dt))
+  end
   local k = math.exp(-9*dt)
   self.cam_offset = self.cam_offset*k
   if self.cam_offset:mod()*self.scale < 0.5 then
@@ -352,6 +366,99 @@ function Game:draw_radar()
   end
 end
 
+-- touch controls ---------------------------------------------------------------
+
+-- the buttons to show now: {id, label, x, y, w, h, style}
+function Game:buttons()
+  local list = {}
+  local function add(id, label, x, y, w, h, style)
+    list[#list+1] = {id=id, label=label, x=x, y=y, w=w, h=h, style=style, big=w < 100}
+  end
+  local cx, y0 = screen.cx, screen.oy
+  if self.gameover then
+    if self:show_result() then
+      if self.mission and not self.won then
+        add("continue", "RETRY", cx-310, y0+490, 300, 82, "on")
+        add("exit", "MISSIONS", cx+10, y0+490, 300, 82)
+      elseif self.mission then
+        add("continue", "CONTINUE", cx-310, y0+490, 300, 82, "on")
+        add("retry", "RETRY", cx+10, y0+490, 300, 82)
+      else
+        add("continue", "CONTINUE", cx-150, y0+400, 300, 82, "on")
+      end
+    end
+    return list
+  elseif self.in_pause then
+    add("pause", "RESUME", cx-310, screen.cy+30, 300, 82, "on")
+    add("exit", "EXIT", cx+10, screen.cy+30, 300, 82)
+    return list
+  end
+  local sel = self.player.selected
+  local x = screen.left+24
+  for i,name in ipairs(self.player.weapons) do
+    local wait = self.player.cool[name] or 0
+    local label = weapons[name].name..(wait > 0 and " "..math.ceil(wait) or "")
+    local style = not sel:can_launch(name) and "off" or nil
+    if name == self.player.weapon then
+      style = style or "on"
+    end
+    add(i, label, x, screen.h/2-150+(i-1)*80, 160, 68, style)
+  end
+  x = screen.w-screen.right-24-80
+  add("pause", "II", x, 24, 80, 68)
+  add("zoom_in", "+", x, screen.h/2-110, 80, 80)
+  add("zoom_out", "-", x, screen.h/2-20, 80, 80)
+  local alive = 0
+  for _,b in ipairs(self.player.bodies) do
+    alive = alive+(b.points > 0 and 1 or 0)
+  end
+  if alive > 1 then
+    add("next", "NEXT", x, screen.h/2+110, 80, 80)
+  end
+  return list
+end
+
+function Game:draw_buttons()
+  for _,b in ipairs(self:buttons()) do
+    touch.draw_button(b, b.label, b.style)
+  end
+end
+
+-- returns true if there is a button at this point
+function Game:press_button(x, y)
+  for _,b in ipairs(self:buttons()) do
+    if touch.inside(b, x, y) then
+      if b.id == "zoom_in" or b.id == "zoom_out" then
+        self.held = b.id
+        self:zoom(self.target_scale*(b.id == "zoom_in" and 1.15 or 1/1.15))
+      elseif b.id == "next" then
+        self:keypressed('tab')
+      elseif b.id == "pause" then
+        self:keypressed('escape')
+      elseif b.id == "continue" then
+        self:continue()
+      elseif b.id == "retry" then
+        campaign.start(campaign.selected)
+      elseif b.id == "exit" then
+        self:exit()
+      else
+        self:keypressed(tostring(b.id))
+      end
+      return true
+    end
+  end
+  return false
+end
+
+function Game:draw_satellites(x, y)
+  local sel = self.player.selected
+  if sel.swarm then
+    love.graphics.setFont(smallFont)
+    love.graphics.setColor(0.5, 1, 0.5, 1)
+    love.graphics.print("Satellites "..#sel.swarm.sats.."/"..sel.swarm.max, x, y)
+  end
+end
+
 function Game:draw_weapons()
   local g = love.graphics
   local x, y = 40, screen.h-50
@@ -378,10 +485,7 @@ function Game:draw_weapons()
     end
     x = x+sw+12
   end
-  if sel.swarm then
-    g.setColor(0.5, 1, 0.5, 1)
-    g.print("Satellites "..#sel.swarm.sats.."/"..sel.swarm.max, x+12, y+4)
-  end
+  self:draw_satellites(x+12, y+4)
 end
 
 -- how old the picture of each planet is
@@ -416,22 +520,24 @@ function Game:draw_objective()
   end
   love.graphics.setFont(smallFont)
   love.graphics.setColor(1, 0.85, 0.3, 1)
-  love.graphics.print(s, screen.w-40-smallFont:getWidth(s), 24)
+  -- in touch mode the pause button has the corner
+  love.graphics.print(s, screen.w-(touch.enabled and screen.right+130 or 40)-smallFont:getWidth(s), touch.enabled and 34 or 24)
 end
 
 function Game:draw_result()
   local g = love.graphics
   local function center(font, s, y)
     g.setFont(font)
-    g.print(s, screen.cx-font:getWidth(s)/2, y)
+    g.print(s, screen.cx-font:getWidth(s)/2, y+screen.oy)
   end
+  local fingers = touch.enabled
   g.setColor(0,0,0,0.75)
   g.rectangle('fill', 0, 0, screen.w, screen.h)
   if self.won then
     local r = self.rating
     g.setColor(0.3,1,0.3,1)
     center(bigFont, self.mission.name.." - VICTORY", 120)
-    campaign.draw_medals(r.medals, screen.cx-52, 180, 20)
+    campaign.draw_medals(r.medals, screen.cx-52, 180+screen.oy, 20)
     g.setColor(0.8,0.9,0.8,1)
     center(smallFont, string.format("Combat   %3d", r.combat), 230)
     center(smallFont, string.format("Accuracy %3d", r.accuracy), 253)
@@ -444,25 +550,41 @@ function Game:draw_result()
     end
     g.setColor(0.6,0.75,0.6,1)
     for i,line in ipairs(self.mission.after or {}) do
-      center(smallFont, line, 415+(i-1)*21)
+      center(smallFont, line, fingers and 378+(i-1)*26 or 415+(i-1)*21)
     end
     g.setColor(0.8,0.9,0.8,1)
-    center(smallFont, "ENTER : continue    T : retry", 505)
+    if not fingers then
+      center(smallFont, "ENTER : continue    T : retry", 505)
+    end
   else
     g.setColor(1,0.4,0.4,1)
     center(bigFont, self.mission.name.." - DEFEAT", 220)
     g.setColor(0.8,0.9,0.8,1)
     center(smallFont, campaign.goal_text(self.mission), 265)
-    center(smallFont, "ENTER : retry    ESC : missions", 330)
+    if not fingers then
+      center(smallFont, "ENTER : retry    ESC : missions", 330)
+    end
   end
 end
 
 function Game:draw_text()
+  self:draw_hud()
+  if touch.enabled then
+    self:draw_buttons()
+  end
+end
+
+function Game:draw_hud()
   local bfh = bigFont:getHeight()
   local sfh = smallFont:getHeight()
+  local left, y2, y3 = 2, bfh+4+sfh, bfh+8+2*sfh
+  if touch.enabled then
+    left, y2 = screen.left+24, 2*bfh+8
+    y3 = y2+sfh+6
+  end
   love.graphics.setColor(0.5, 1, 0.5, 1)
   love.graphics.setFont(bigFont)
-  love.graphics.print(self.player.name..' : '..string.format("%.2f",self.player:points())..'%',2,bfh)
+  love.graphics.print(self.player.name..' : '..string.format("%.2f",self.player:points())..'%',left,bfh)
   local string = 'Planet : '
   if self.player.selected ~= nil then
     string = string .. self.player.selected.name..' ('..string.format("%.2f",self.player.selected.points)..'%)'
@@ -470,15 +592,19 @@ function Game:draw_text()
     string = string .. " - "
   end
   love.graphics.setFont(smallFont)
-  love.graphics.print(string, 2,bfh+4+sfh)
-  love.graphics.print('Score : '..(self.player.score-self.player.unseen),2, bfh+8+2*sfh)
+  love.graphics.print(string, left,y2)
+  love.graphics.print('Score : '..(self.player.score-self.player.unseen),left, y3)
   if self.player.selected~=nil then
-    self:draw_rockets(self.player.selected.rockets, smallFont:getWidth(string)+10,bfh+2+2*sfh,4,sfh)
+    self:draw_rockets(self.player.selected.rockets, left+smallFont:getWidth(string)+8,y2+sfh-2,4,sfh)
   end
   if signal.speed then
     self:draw_delays()
   end
-  self:draw_weapons()
+  if touch.enabled then
+    self:draw_satellites(left+8, screen.h-50)
+  else
+    self:draw_weapons()
+  end
   self:draw_objective()
   if self.gameover and not self:show_result() then
     return
@@ -505,6 +631,9 @@ function Game:draw_text()
     local string="Pause"
     local w = bigFont:getWidth(string)
     love.graphics.print(string,screen.cx-w/2,screen.cy-bfh/2)
+    if touch.enabled then
+      return
+    end
     string = "Press ESC to resume"
     w = smallFont:getWidth(string)
     love.graphics.setFont(smallFont)
@@ -698,11 +827,17 @@ end
 -- planets are clicked where they are seen
 function Game:clicked(p, x, y)
   local d = signal.position(p)-p.position
+  if touch.enabled and (p.position+d-Vec2D.n(x, y)):mod()*self.scale < 32 then
+    return true
+  end
   return p:clicked(x-d.x, y-d.y, self.scale)
 end
 
 function Game:mousepressed(x, y, button)
-  if self:show_result() and button == 1 then
+  if touch.enabled and self:press_button(x, y) then
+    return
+  end
+  if self:show_result() and button == 1 and not touch.enabled then
     self:continue()
     return
   end
@@ -752,6 +887,7 @@ function Game:mousemoved(x, y)
 end
 
 function Game:mousereleased(x, y, button)
+  self.held = nil
   if self.in_pause or self.gameover then
     return
   end

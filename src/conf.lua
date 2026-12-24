@@ -7,6 +7,11 @@ function love.conf(t)
   t.window.height = 600
   t.modules.joystick = false
   t.modules.physics = false
-  t.modules.touch = false
   t.modules.video = false
+  t.accelerometerjoystick = false
+  if love._os == "Android" or love._os == "iOS" then
+    t.window.fullscreen = true
+    -- sizes in pixels, screen.setup does the scaling
+    t.window.usedpiscale = false
+  end
 end

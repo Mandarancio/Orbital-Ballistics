@@ -1,5 +1,6 @@
 
 require("utils")
+require("touch")
 require("game")
 require("menu")
 require("enum")
@@ -14,7 +15,12 @@ screen ={
   w=0,
   h=0,
   cx = 0,
-  cy = 0
+  cy = 0,
+  scale = 1,  -- pixels per unit, not 1 only in touch mode
+  ox = 0,     -- top left corner of the menus, which have a fixed size
+  oy = 0,
+  left = 0,   -- free borders, for the camera hole of a phone
+  right = 0
 }
 
 status = enum({"menu", "game", "help", "campaign"})
@@ -42,20 +48,39 @@ function shallowcopy(orig)
 end
 
 
-function love.load()
+function screen.setup()
+  local w, h = love.graphics.getDimensions()
+  if touch.enabled then
+    local x, y, sw, sh = love.window.getSafeArea()
+    screen.scale = math.min(sw/1066, sh/600)
+    screen.left = x/screen.scale
+    screen.right = (w-x-sw)/screen.scale
+    screen.ox = (x+sw/2)/screen.scale-533
+    screen.oy = (y+sh/2)/screen.scale-300
+    bigFont = love.graphics.newFont("assets/whitrabt.ttf", 24, "normal", screen.scale)
+    smallFont = love.graphics.newFont("assets/whitrabt.ttf", 20, "normal", screen.scale)
+    smallFont:setLineHeight(1.3)
+    campaign.touch_layout()
+    tech.touch_layout()
+  end
+  screen.w = w/screen.scale
+  screen.h = h/screen.scale
+  screen.cx = screen.w/2
+  screen.cy = screen.h/2
+end
+
+function love.load(args)
   math.randomseed( os.time() )
   love.window.setTitle( "Orbital Ballistics" )
 
-  screen.w = love.graphics.getWidth()
-  screen.h = love.graphics.getHeight()
-  screen.cx = screen.w/2
-  screen.cy = screen.h/2
+  touch.init(args)
+  screen.setup()
   menu = Menu.new()
   love.filesystem.setIdentity("orbital-ballistics")
   difficulty.load()
   campaign.load()
   audio.init()
-  help = Help.new({{"ESC", "Pause game"}, {"TAB","Change planet"}, {"I", "Zoom In"}, {"O", "Zoom Out"}, {"1-4", "Select weapon"}, {"R", "Toggle retro shader"}, {"M/S", "Toggle music / sounds"}})
+  help = Help.new(touch.enabled and Help.touch or {{"ESC", "Pause game"}, {"TAB","Change planet"}, {"I", "Zoom In"}, {"O", "Zoom Out"}, {"1-4", "Select weapon"}, {"R", "Toggle retro shader"}, {"M/S", "Toggle music / sounds"}})
 --  game = Game.new("Player",2,3,true)
 end
 
@@ -104,8 +129,29 @@ function love.update(dt)
   end
 end
 
-function love.mousepressed(x, y, button, isTouch)
-  x, y = crt.unwarp(x, y)
+-- another screen or window: phones that fold or turn around
+function love.resize()
+  screen.setup()
+end
+
+-- an app in the background neither plays nor sounds
+function love.focus(focused)
+  if touch.enabled then
+    audio.suspend(not focused)
+    touch.reset()
+    if not focused and in_game == status.game and not game.gameover then
+      game.in_pause = true
+      game.player.launching.status = false
+    end
+  end
+end
+
+-- from window pixels to the flat picture
+local function to_picture(x, y)
+  return crt.unwarp(x/screen.scale, y/screen.scale)
+end
+
+function screen_pressed(x, y, button)
   if in_game == status.game then
     game:mousepressed(x, y, button)
   elseif in_game == status.menu then
@@ -117,21 +163,78 @@ function love.mousepressed(x, y, button, isTouch)
   end
 end
 
-function love.mousemoved(x, y, dx, dy)
-  x, y = crt.unwarp(x, y)
+function screen_moved(x, y)
   if in_game == status.game then
     game:mousemoved(x,y)
+  elseif in_game == status.campaign then
+    campaign:mousemoved(x, y)
+  end
+end
+
+function screen_released(x, y, button)
+  if in_game == status.game then
+    game:mousereleased(x,y, button)
+  elseif in_game == status.campaign then
+    campaign:mousereleased(x, y, button)
+  end
+end
+
+-- LÖVE also reports the first finger as a mouse: in touch mode fingers come from
+-- the touch callbacks, and a real mouse counts as a finger
+function love.mousepressed(x, y, button, isTouch)
+  x, y = to_picture(x, y)
+  if not touch.enabled then
+    screen_pressed(x, y, button)
+  elseif not isTouch and button == 1 then
+    touch.pressed("mouse", x, y)
+  end
+end
+
+function love.mousemoved(x, y, dx, dy, isTouch)
+  x, y = to_picture(x, y)
+  if not touch.enabled then
+    screen_moved(x, y)
+  elseif not isTouch then
+    touch.moved("mouse", x, y)
   end
 end
 
 function love.mousereleased(x, y, button, isTouch)
-  x, y = crt.unwarp(x, y)
-  if in_game == status.game then
-    game:mousereleased(x,y, button)
+  x, y = to_picture(x, y)
+  if not touch.enabled then
+    screen_released(x, y, button)
+  elseif not isTouch and button == 1 then
+    touch.released("mouse", x, y)
+  end
+end
+
+function love.touchpressed(id, x, y)
+  if touch.enabled then
+    touch.pressed(id, to_picture(x, y))
+  end
+end
+
+function love.touchmoved(id, x, y)
+  if touch.enabled then
+    touch.moved(id, to_picture(x, y))
+  end
+end
+
+function love.touchreleased(id, x, y)
+  if touch.enabled then
+    touch.released(id, to_picture(x, y))
   end
 end
 
 function love.keypressed(key, scancode, isrepeat)
+  -- the back button of Android
+  if key == 'appback' then
+    if in_game == status.menu then
+      love.event.quit()
+      return
+    end
+    key = 'escape'
+  end
   if key == 'r' then
     crt.toggle()
     return

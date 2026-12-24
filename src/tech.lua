@@ -205,6 +205,29 @@ end
 
 local box = {x=50, y=110, w=226, h=40, dx=237, dy=47}
 local slot = {x=50, y=458, w=132, h=26, dx=142, dy=32}
+local texts = {title=52, tribute=330, branch=86, x=54, y=360, w=690, cost=20, name=3, slot=-23}
+local action = {x=740, y=392, w=290, h=60}
+
+function tech.touch_layout()
+  box = {x=40, y=112, w=218, h=60, dx=228, dy=70}
+  slot = {x=40, y=488, w=190, h=46, dx=200, dy=54}
+  texts = {title=42, tribute=400, branch=84, x=740, y=112, w=290, cost=32, name=6, slot=-26}
+end
+
+-- touch: what the button does to the selected thing, nil if nothing
+local function action_name()
+  if tech.row <= tech.rows then
+    local state = tech.state(tech.col, tech.row)
+    return state == "owned" and "SELL" or state == "open" and "DEVELOP" or nil
+  end
+  local w = tech.arsenal()[(tech.row-tech.rows-1)*5+tech.col]
+  if w == nil or w == "standard" then
+    return nil
+  elseif index(tech.loadout, w) then
+    return "UNLOAD"
+  end
+  return #tech.loadout < tech.slots and "LOAD" or nil
+end
 
 local function weapon_row(row, col)
   return (row-tech.rows-1)*5+col
@@ -214,17 +237,29 @@ function tech.draw_text()
   local g = love.graphics
   g.setFont(bigFont)
   g.setColor(0, 1, 0, 1)
-  g.print("TECHNOLOGY", 50, 52)
+  g.print("TECHNOLOGY", box.x, texts.title)
   g.setColor(1, 0.85, 0.3, 1)
-  g.print("Tribute "..tech.tribute(), 330, 52)
+  g.print("Tribute "..tech.tribute(), texts.tribute, texts.title)
   g.setFont(smallFont)
   g.setColor(0.5, 0.7, 0.5, 1)
-  g.print("ESC : back", 640, 54)
+  if touch.enabled then
+    touch.draw_button({x=860, y=24, w=170, h=60}, "BACK")
+    local name = action_name()
+    if name then
+      touch.draw_button(action, name, "on")
+    end
+  else
+    g.print("ESC : back", 640, 54)
+  end
+  local function key(name)
+    return touch.enabled and "" or "ENTER : "..name
+  end
+  g.setFont(smallFont)
   local text = ""
   for col,branch in ipairs(tech.branches) do
     local x = box.x+(col-1)*box.dx
     g.setColor(0.5, 0.8, 0.5, 1)
-    g.print(branch.name, x+4, 86)
+    g.print(branch.name, x+4, texts.branch)
     for tier,t in ipairs(branch) do
       local y = box.y+(tier-1)*box.dy
       local state = tech.state(col, tier)
@@ -247,15 +282,15 @@ function tech.draw_text()
       if selected then
         g.setColor(1, 1, 1, 0.5+0.5*math.sin(crt.time*6))
         g.rectangle('line', x-3, y-3, box.w+6, box.h+6)
-        text = t.text.."  "..(state == "owned" and "ENTER : sell" or state == "locked" and "Needs "..needs(branch, tier).name or state == "open" and "ENTER : develop" or "Not enough tribute")
+        text = t.text.."  "..(state == "owned" and key("sell") or state == "locked" and "Needs "..needs(branch, tier).name or state == "open" and key("develop") or "Not enough tribute")
         g.setColor(r, gr, b, 1)
       end
-      g.print(t.name, x+10, y+3)
-      g.print(state == "owned" and "active" or "cost "..tech.cost(col, tier), x+10, y+20)
+      g.print(t.name, x+10, y+texts.name)
+      g.print(state == "owned" and "active" or "cost "..tech.cost(col, tier), x+10, y+texts.cost)
     end
   end
   g.setColor(0.5, 0.8, 0.5, 1)
-  g.print("WEAPONS ON BOARD  "..#tech.loadout.."/"..tech.slots, slot.x+4, slot.y-23)
+  g.print("WEAPONS ON BOARD  "..#tech.loadout.."/"..tech.slots, slot.x+4, slot.y+texts.slot)
   for i,w in ipairs(tech.arsenal()) do
     local col, line = (i-1)%5, math.floor((i-1)/5)
     local x, y = slot.x+col*slot.dx, slot.y+line*slot.dy
@@ -268,15 +303,15 @@ function tech.draw_text()
       g.setColor(0.45, 0.5, 0.45, 1)
     end
     g.rectangle('line', x, y, slot.w, slot.h)
-    g.print((at and at.." " or "- ")..weapons[w].name, x+8, y+4)
+    g.print((at and at.." " or "- ")..weapons[w].name, x+8, y+(touch.enabled and (slot.h-smallFont:getHeight())/2 or 4))
     if tech.row > tech.rows and weapon_row(tech.row, tech.col) == i then
       g.setColor(1, 1, 1, 0.5+0.5*math.sin(crt.time*6))
       g.rectangle('line', x-3, y-3, slot.w+6, slot.h+6)
-      text = weapons[w].name..": "..weapons[w].info..".  "..(w == "standard" and "Always on board" or at and "ENTER : unload" or "ENTER : load")
+      text = weapons[w].name..": "..weapons[w].info..".  "..(w == "standard" and "Always on board" or at and key("unload") or key("load"))
     end
   end
   g.setColor(0.85, 0.95, 0.85, 1)
-  g.printf(text, 54, 360, 690)
+  g.printf(text, texts.x, texts.y, texts.w)
 end
 
 local function move(dcol, drow)
@@ -323,10 +358,14 @@ function tech.keypressed(key)
   end
 end
 
--- the first click selects, the second one activates
+-- the first click selects, the second one activates (in touch mode a button does)
 function tech.mousepressed(x, y)
+  if touch.enabled and action_name() and touch.inside(action, x, y) then
+    tech.activate()
+    return
+  end
   local function hit(col, row)
-    if tech.col == col and tech.row == row then
+    if tech.col == col and tech.row == row and not touch.enabled then
       tech.activate()
     else
       tech.col, tech.row = col, row

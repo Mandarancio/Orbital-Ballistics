@@ -33,6 +33,12 @@ Each medal brings one tribute, to spend on fourteen technologies in three branch
 
 Use the mouse to select planets and launch rockets (right click to abort a launch) and the key ```i``` to zoom in and ```o``` to   zoom out. Use ```tab``` to change planet and ```1```-```4``` to select the weapon. Press ```m``` to turn the music on or off, ```s``` for the sound effects. Press ```r``` to toggle the retro CRT shader (pixelation, scanlines, vignette).
 
+### Touch screens
+
+On Android everything is done by touch: drag to aim and let go to fire, pinch or press ```+``` and ```-``` to zoom, tap a weapon on the left to select it, tap a planet or ```NEXT``` to change planet. A second finger gives up the shot. Music, sounds and the retro screen are under "Help and options". To try it on a computer, run ```./run.sh --touch```.
+
+```dist/android.sh``` builds the APK.
+
 When two dead planets touch they merge into a single bigger one, conserving mass and momentum.
 
 ## Repository
